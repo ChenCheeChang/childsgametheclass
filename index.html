@@ -1,0 +1,3116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>教室大亂鬥 3D</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #1a2332;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif;
+      touch-action: none;
+      overscroll-behavior: none;
+      color: #f8fafc;
+    }
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* Minimalist Home Overlay */
+    #home-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: calc(env(safe-area-inset-top, 16px) + 20px) 24px calc(env(safe-area-inset-bottom, 16px) + 24px);
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.45) 0%, rgba(15, 23, 42, 0.72) 100%);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      transition: opacity 0.3s ease;
+    }
+    #home-screen.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .home-title-badge {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #fde047;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(253, 224, 71, 0.45);
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .home-title {
+      font-size: clamp(36px, 9vw, 56px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-align: center;
+      color: #ffffff;
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.55), 0 2px 0 #d97706;
+      margin-bottom: 10px;
+    }
+    .home-sub {
+      font-size: 15px;
+      color: #e2e8f0;
+      text-align: center;
+      max-width: 320px;
+      line-height: 1.5;
+      margin-bottom: 34px;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+    }
+    .home-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: min(280px, 82vw);
+    }
+    .btn-primary {
+      appearance: none;
+      border: none;
+      border-radius: 18px;
+      padding: 16px 24px;
+      font-size: 19px;
+      font-weight: 800;
+      color: #0f172a;
+      background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.42), inset 0 1px 0 rgba(255,255,255,0.6);
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn-primary:active {
+      transform: scale(0.96);
+      filter: brightness(0.95);
+    }
+    .btn-secondary {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      border-radius: 18px;
+      padding: 14px 24px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .btn-secondary:active {
+      transform: scale(0.96);
+      background: rgba(30, 41, 59, 0.8);
+    }
+
+    /* Top Audio Button on Home */
+    #home-mute-btn {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 12px) + 12px);
+      right: 14px;
+      z-index: 35;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(15, 23, 42, 0.65);
+      color: #fff;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    /* Single Vertical Stack Top HUD (Zero Overlap) */
+    #hud {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 8px) + 8px);
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+    #hud.hidden {
+      display: none;
+    }
+    .hud-top-row {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      padding: 8px 12px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      pointer-events: auto;
+    }
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 58px;
+    }
+    .hud-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: #94a3b8;
+      letter-spacing: 0.5px;
+    }
+    .hud-value {
+      font-size: 16px;
+      font-weight: 800;
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+    .hud-value.hits { color: #fde047; }
+    .hud-value.timer-low { color: #fb7185; }
+    .hud-icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(30, 41, 59, 0.8);
+      color: #fff;
+      font-size: 17px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Status Pill (Teacher / Penalty / Chaos) */
+    #status-banner {
+      width: 100%;
+      max-width: 520px;
+      padding: 9px 14px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: 0.4px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255,255,255,0.2);
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+    .status-safe { background: rgba(16, 185, 129, 0.88); color: #ffffff; }
+    .status-warn { background: rgba(245, 158, 11, 0.94); color: #0f172a; animation: pulseWarn 0.45s infinite alternate; }
+    .status-danger { background: rgba(225, 29, 72, 0.92); color: #ffffff; }
+    .status-outside { background: rgba(14, 165, 233, 0.9); color: #ffffff; }
+    .status-chaos { background: linear-gradient(90deg, #9333ea, #ec4899, #f59e0b); color: #ffffff; }
+    .status-penalty { background: rgba(153, 27, 27, 0.95); color: #fef08a; border-color: #fde047; }
+    .status-homework { background: rgba(30, 64, 175, 0.95); color: #e0f2fe; border-color: #38bdf8; }
+
+    @keyframes pulseWarn {
+      from { transform: scale(1); }
+      to { transform: scale(1.03); }
+    }
+    #edge-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      box-shadow: inset 0 0 0 0 rgba(250, 204, 21, 0);
+      transition: box-shadow 0.18s ease;
+    }
+    #edge-flash.warn {
+      box-shadow: inset 0 0 48px 10px rgba(250, 204, 21, 0.45);
+    }
+    #edge-flash.danger {
+      box-shadow: inset 0 0 56px 12px rgba(239, 68, 68, 0.50);
+    }
+
+    /* Floating Hit / Toast Feedback */
+    #toast-feed {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-height: 24px;
+    }
+    .toast-msg {
+      background: rgba(15, 23, 42, 0.78);
+      color: #fde047;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(253, 224, 71, 0.35);
+      animation: fadeUp 0.2s ease;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Bottom Touch Controls */
+    #controls {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: calc(env(safe-area-inset-bottom, 12px) + 14px);
+      z-index: 20;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 0 18px;
+      pointer-events: none;
+    }
+    #controls.hidden {
+      display: none;
+    }
+    #joystick-zone {
+      width: 126px;
+      height: 126px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.42);
+      border: 2px solid rgba(255, 255, 255, 0.26);
+      position: relative;
+      pointer-events: auto;
+      touch-action: none;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    #joystick-knob {
+      width: 52px;
+      height: 52px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 35% 35%, #ffffff, #cbd5e1);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .action-cluster {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 12px;
+      pointer-events: auto;
+    }
+    .act-btn {
+      appearance: none;
+      border: 2px solid rgba(255,255,255,0.35);
+      border-radius: 999px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      touch-action: none;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    .act-btn:active {
+      transform: scale(0.92);
+    }
+    .act-btn:disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    #btn-seat {
+      width: 82px;
+      height: 56px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      font-size: 13px;
+      gap: 2px;
+    }
+    #btn-seat.seated {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: #a7f3d0;
+    }
+    #btn-action {
+      width: 92px;
+      height: 92px;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      font-size: 14px;
+      gap: 2px;
+    }
+    #btn-action.holding {
+      background: linear-gradient(135deg, #ef4444, #db2777);
+      border-color: #fde047;
+    }
+    .act-emoji {
+      font-size: 24px;
+      line-height: 1;
+    }
+    .act-text {
+      font-size: 12px;
+      line-height: 1.1;
+    }
+
+    /* Modals (Rules / Stage Clear / Timeout / Final Victory) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.hidden {
+      display: none;
+    }
+    .modal-card {
+      width: min(420px, 92vw);
+      max-height: 82dvh;
+      overflow-y: auto;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 24px;
+      padding: 24px 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-title {
+      font-size: 24px;
+      font-weight: 900;
+      text-align: center;
+      color: #fde047;
+    }
+    .modal-body {
+      font-size: 14px;
+      line-height: 1.65;
+      color: #e2e8f0;
+    }
+    .modal-body ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .modal-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      padding: 12px;
+      border-radius: 16px;
+    }
+    .modal-stat-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .modal-stat-label { font-size: 11px; color: #94a3b8; }
+    .modal-stat-val { font-size: 18px; font-weight: 800; color: #f8fafc; }
+    .modal-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="edge-flash"></div>
+
+  <!-- Minimalist Home Screen -->
+  <button id="home-mute-btn" aria-label="音樂開關">🔊</button>
+  <div id="home-screen">
+    <div class="home-title-badge">全班 20 人 3D 校園動作</div>
+    <h1 class="home-title">教室大亂鬥</h1>
+    <p class="home-sub">趁老師轉身寫白板或走出教室，抓起課本、水壺、足球、桌椅與衛生紙🧻狂丟同學！聽到回頭警告立刻回座寫作業！</p>
+    <div class="home-actions">
+      <button id="btn-start" class="btn-primary">開始遊戲</button>
+      <button id="btn-rules" class="btn-secondary">遊戲規則</button>
+    </div>
+  </div>
+
+  <!-- Single Vertical Stack Top HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top-row">
+      <div class="hud-stat">
+        <span class="hud-label">關卡</span>
+        <span id="hud-stage" class="hud-value">1 / 12</span>
+      </div>
+      <div class="hud-stat">
+        <span class="hud-label">命中目標</span>
+        <span id="hud-hits" class="hud-value hits">0 / 5</span>
+      </div>
+      <div class="hud-stat">
+        <span class="hud-label">課堂剩餘</span>
+        <span id="hud-timer" class="hud-value">10:00</span>
+      </div>
+      <button id="hud-mute-btn" class="hud-icon-btn" aria-label="音樂開關">🔊</button>
+    </div>
+    <div id="status-banner" class="status-safe">✍️ 老師寫白板中 — 快撿東西丟同學！</div>
+    <div id="toast-feed"></div>
+  </div>
+
+  <!-- Mobile Touch Controls -->
+  <div id="controls" class="hidden">
+    <div id="joystick-zone">
+      <div id="joystick-knob"></div>
+    </div>
+    <div class="action-cluster">
+      <button id="btn-seat" class="act-btn">
+        <span class="act-text">🪑 回座寫作業</span>
+      </button>
+      <button id="btn-action" class="act-btn">
+        <span id="act-emoji" class="act-emoji">✋</span>
+        <span id="act-label" class="act-text">撿道具</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rules-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-title">📖 教室大亂鬥規則</div>
+      <div class="modal-body">
+        <ul>
+          <li><strong>全班 20 位小朋友</strong>：你與 19 位同學各有固定座位（你的座位下方有發光圓環標記）。</li>
+          <li><strong>8 種實體道具</strong>：課本、鉛筆盒、水壺、足球、棒球、椅子、桌子、衛生紙 🧻，全場實體守恆，靠近按「撿道具」即可拾取並丟向同學！</li>
+          <li><strong>安全時機</strong>：老師<strong>轉身寫白板</strong>或<strong>走出教室</strong>時，可自由亂丟同學；看到黃色警告請立刻按<strong>「回座寫作業」</strong>！</li>
+          <li><strong>全班熱血互丟</strong>：老師在白板前寫字或外出時，全班同學都會站起來搶道具互丟；老師會<strong>隨機轉身</strong>抓人！</li>
+          <li><strong>被抓懲罰</strong>：被老師抓到沒坐好寫作業，必須回座位<strong>罰站 5 秒＋坐下寫作業 5 秒</strong>才能再動！</li>
+          <li><strong>12 關進度</strong>：命中目標從 5 人起每關 +2 人（5 → 7 → 9 … → 27 人），課堂時間從 600 秒每關減 50 秒至 50 秒。</li>
+          <li><strong>50 秒大暴走／自習時間</strong>：當課堂剩下 50 秒（及最終第 12 關），老師經常不在教室，還會隨機變成<strong>自習時間</strong>，全班同學一起瘋狂亂丟！</li>
+        </ul>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-close-rules" class="btn-primary">我知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result / Stage Clear / Final Victory Modal -->
+  <div id="result-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div id="result-title" class="modal-title">過關！</div>
+      <div id="result-desc" class="modal-body" style="text-align:center;"></div>
+      <div class="modal-stats">
+        <div class="modal-stat-item">
+          <span class="modal-stat-label">本關命中</span>
+          <span id="res-hits" class="modal-stat-val">5 / 5</span>
+        </div>
+        <div class="modal-stat-item">
+          <span class="modal-stat-label">剩餘時間</span>
+          <span id="res-time" class="modal-stat-val">08:20</span>
+        </div>
+        <div class="modal-stat-item">
+          <span class="modal-stat-label">被抓次數</span>
+          <span id="res-caught" class="modal-stat-val">0</span>
+        </div>
+        <div class="modal-stat-item">
+          <span class="modal-stat-label">下關罰站</span>
+          <span id="res-next-pen" class="modal-stat-val">12秒+10秒</span>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-result-primary" class="btn-primary">進入下一關</button>
+        <button id="btn-result-home" class="btn-secondary">回主畫面</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CORE SIMULATION ENGINE (Shared cleanly with Headless 100-Run QA)
+    // =========================================================================
+    const ClassroomEngine = (function () {
+      const ROOM = {
+        minX: -6.4,
+        maxX: 6.4,
+        minZ: -7.2,
+        maxZ: 7.2,
+        doorX: 6.6,
+        doorZ: -6.0,
+        hallwayX: 8.8,
+        podiumX: -2.6,
+        podiumZ: -6.5,
+        whiteboardX: 0,
+        whiteboardZ: -7.35
+      };
+
+      const STUDENT_NAMES = [
+        '你', '小明', '阿豪', '小美', '宇軒',
+        '采潔', '柏翰', '昀希', '子睿', '佳穎',
+        '冠廷', '心妍', '哲瑋', '語彤', '承恩',
+        '佩珊', '彥廷', '宜蓁', '宥辰', '思妤'
+      ];
+
+      const PROP_TYPES = [
+        { type: 'textbook',   name: '課本',   emoji: '📖', speed: 12.5, arcY: 4.5, radius: 0.55, weight: 1.0, bounce: 0.35 },
+        { type: 'pencilcase', name: '鉛筆盒', emoji: '✏️', speed: 14.0, arcY: 4.0, radius: 0.50, weight: 0.8, bounce: 0.42 },
+        { type: 'bottle',     name: '水壺',   emoji: '🥤', speed: 12.8, arcY: 4.6, radius: 0.52, weight: 1.1, bounce: 0.48 },
+        { type: 'soccer',     name: '足球',   emoji: '⚽', speed: 14.5, arcY: 5.2, radius: 0.62, weight: 0.9, bounce: 0.72 },
+        { type: 'baseball',   name: '棒球',   emoji: '⚾', speed: 17.5, arcY: 3.4, radius: 0.48, weight: 0.7, bounce: 0.62 },
+        { type: 'chair',      name: '椅子',   emoji: '🪑', speed: 9.8,  arcY: 5.5, radius: 0.82, weight: 2.0, bounce: 0.25 },
+        { type: 'desk',       name: '桌子',   emoji: '🪵', speed: 8.8,  arcY: 5.8, radius: 0.95, weight: 2.6, bounce: 0.20 },
+        { type: 'tissue',     name: '衛生紙', emoji: '🧻', speed: 11.5, arcY: 5.0, radius: 0.58, weight: 0.4, bounce: 0.30 }
+      ];
+
+      const PROP_MAP = {};
+      PROP_TYPES.forEach(p => { PROP_MAP[p.type] = p; });
+
+      // 12 Stages:
+      // Stage 1 starts at target 5 hits, 600s class time, 10s stand + 10s homework penalty
+      // Progressing linearly to Stage 12: target 27 hits, 50s class time, 30s stand + 10s homework
+      const TOTAL_STAGES = 12;
+      function getStageConfig(stageNum) {
+        const s = Math.max(1, Math.min(TOTAL_STAGES, stageNum));
+        const targetHits = 5 + (s - 1) * 2;
+        const classTime = 600 - (s - 1) * 50;
+        const penaltyStandSec = 5;
+        const penaltyHomeworkSec = 5;
+        const tNorm = (s - 1) / (TOTAL_STAGES - 1);
+        const writeMin = 2.4 - tNorm * 1.0;   // 2.4s -> 1.4s
+        const writeMax = 5.4 - tNorm * 2.2;   // 5.4s -> 3.2s
+        const warnDur  = 1.80 - tNorm * 0.55; // 1.80s -> 1.25s clear, fair warning window!
+        const watchMin = 2.5 + tNorm * 0.7;   // 2.5s -> 3.2s
+        const watchMax = 3.8 + tNorm * 1.0;   // 3.8s -> 4.8s
+        const leaveChance = 0.20 + tNorm * 0.28; // 20% -> 48%
+        const selfStudyChance = s === TOTAL_STAGES ? 0.65 : (0.05 + tNorm * 0.15);
+        return {
+          stage: s,
+          targetHits,
+          classTime,
+          penaltyStandSec,
+          penaltyHomeworkSec,
+          writeMin,
+          writeMax,
+          warnDur,
+          watchMin,
+          watchMax,
+          leaveChance,
+          selfStudyChance
+        };
+      }
+
+      // 4 Columns x 5 Rows = 20 seats with wide orthogonal aisles
+      function buildSeats() {
+        const cols = [-4.2, -1.4, 1.4, 4.2];
+        const rows = [-3.4, -1.2, 1.0, 3.2, 5.4];
+        const seats = [];
+        for (let r = 0; r < rows.length; r++) {
+          for (let c = 0; c < cols.length; c++) {
+            seats.push({
+              index: seats.length,
+              row: r,
+              col: c,
+              deskX: cols[c],
+              deskZ: rows[r] - 0.32,
+              seatX: cols[c],
+              seatZ: rows[r] + 0.34
+            });
+          }
+        }
+        // Swap index 0 to be row 3 col 1 (x=-1.4, z=3.2) so player has great full-class view
+        const playerSeatIdx = 3 * 4 + 1; // 13
+        const tmp = seats[0];
+        seats[0] = seats[playerSeatIdx];
+        seats[playerSeatIdx] = tmp;
+        seats.forEach((s, i) => { s.index = i; });
+        return seats;
+      }
+
+      function createSeededRng(seed) {
+        let s = (seed >>> 0) || 123456789;
+        return function () {
+          s = (1664525 * s + 1013904223) >>> 0;
+          return s / 4294967296;
+        };
+      }
+
+      class Simulation {
+        constructor(options = {}) {
+          this.rng = options.seed !== undefined ? createSeededRng(options.seed) : Math.random;
+          this.seats = buildSeats();
+          this.events = [];
+          this.resetStage(options.stage || 1);
+        }
+
+        rand() { return this.rng(); }
+        randRange(a, b) { return a + this.rand() * (b - a); }
+
+        emit(type, payload) {
+          this.events.push({ type, ...payload });
+        }
+
+        drainEvents() {
+          const out = this.events;
+          this.events = [];
+          return out;
+        }
+
+        resetStage(stageNum) {
+          this.config = getStageConfig(stageNum);
+          this.stage = this.config.stage;
+          this.status = 'PLAYING'; // PLAYING | CLEAR | TIMEOUT
+          this.timeLeft = this.config.classTime;
+          this.elapsed = 0;
+          this.hits = 0;
+          this.caughtCount = 0;
+          this.combo = 0;
+          this.comboTimer = 0;
+          this.aiThrowsCount = 0;
+          this.chaosMode = (this.timeLeft <= 50);
+
+          // 20 Kids (id 0 = Player, ids 1..19 = Classmates)
+          this.students = this.seats.map((seat, idx) => ({
+            id: idx,
+            name: STUDENT_NAMES[idx],
+            isPlayer: idx === 0,
+            x: seat.seatX,
+            z: seat.seatZ,
+            vx: 0,
+            vz: 0,
+            rotY: Math.PI, // facing front whiteboard (-Z)
+            seat,
+            seated: true,
+            rushingToSeat: false,
+            heldPropId: null,
+            throwCooldown: 0,
+            stunTimer: 0,
+            hitCooldown: 0,
+            hitFlash: 0,
+            // Penalty state (strictly 2-phase: STANDING -> HOMEWORK -> NONE)
+            penaltyState: 'NONE', // NONE | STANDING | HOMEWORK
+            penaltyTimer: 0,
+            penaltyHomeworkDur: this.config.penaltyHomeworkSec,
+            caughtCount: 0,
+            // AI brain: actively stands up, walks/roams aisles, dodges & throws!
+            aiState: 'SEATED', // SEATED | ROAM | SEEK_PROP | AIM_THROW | RETURN_SEAT
+            aiTargetPropId: null,
+            aiTargetStudentId: null,
+            aiRoamX: seat.seatX,
+            aiRoamZ: seat.seatZ,
+            aiStuckTime: 0,
+            aiTimer: this.randRange(0.1, 0.9)
+          }));
+
+          // Teacher stands right in front of the whiteboard!
+          this.teacher = {
+            x: ROOM.whiteboardX,
+            z: ROOM.whiteboardZ,
+            writeTargetX: this.randRange(-1.8, 1.8),
+            rotY: Math.PI, // facing whiteboard (-Z)
+            state: 'WRITING', // WRITING | WARNING | WATCHING | LEAVING | OUTSIDE | RETURNING | SELF_STUDY
+            timer: this.randRange(this.config.writeMin, this.config.writeMax),
+            scanAngle: 0,
+            caughtThisWatch: false
+          };
+
+          // If Stage 12 (50s class), start right into lively chaos/self-study or quick leave!
+          if (this.stage === TOTAL_STAGES) {
+            this.chaosMode = true;
+            this.teacher.state = 'SELF_STUDY';
+            this.teacher.timer = this.randRange(14, 20);
+            this.teacher.x = ROOM.hallwayX;
+            this.teacher.z = ROOM.doorZ;
+          }
+
+          // Conserved Physical Props (76 props covering all 8 types)
+          this.props = [];
+          this.spawnConservedProps();
+          this.totalPropCount = this.props.length;
+
+          this.emit('stage_start', { stage: this.stage, config: this.config });
+        }
+
+        spawnConservedProps() {
+          let pid = 0;
+          const deskItems = ['textbook', 'pencilcase', 'bottle', 'tissue', 'baseball'];
+          // 1. Put 2-3 items on each of the 20 desks (50 props)
+          for (let i = 0; i < this.seats.length; i++) {
+            const seat = this.seats[i];
+            const t1 = deskItems[i % deskItems.length];
+            const t2 = deskItems[(i + 2) % deskItems.length];
+            this.addProp(pid++, t1, seat.deskX - 0.28, 0.78, seat.deskZ);
+            this.addProp(pid++, t2, seat.deskX + 0.28, 0.78, seat.deskZ);
+            if (i % 2 === 0) {
+              const t3 = (i % 4 === 0) ? 'tissue' : 'baseball';
+              this.addProp(pid++, t3, seat.deskX, 0.78, seat.deskZ - 0.16);
+            }
+          }
+          // 2. Sports balls (soccer & baseball) right along central aisles & sides
+          const ballSpots = [
+            [-2.8, 3.2, 'soccer'],  [0.0, 3.2, 'soccer'],
+            [0.0, 1.0, 'baseball'], [-2.8, 1.0, 'baseball'],
+            [2.8, 1.0, 'soccer'],   [2.8, 3.2, 'baseball'],
+            [-5.6, -2.5, 'soccer'], [5.6, -2.5, 'soccer'],
+            [-5.6, 2.2, 'soccer'],  [5.6, 2.2, 'soccer'],
+            [-2.8, -1.2, 'baseball'], [2.8, -1.2, 'baseball'],
+            [-1.2, 6.4, 'baseball'],  [1.2, 6.4, 'soccer']
+          ];
+          for (const [x, z, type] of ballSpots) {
+            this.addProp(pid++, type, x, 0.24, z);
+          }
+          // 3. Spare throwable chairs & desks + extra tissue rolls in aisles & back (14 props)
+          const heavySpots = [
+            [-2.8, 4.3, 'chair'], [0.0, 4.3, 'desk'],
+            [0.0, -1.2, 'chair'], [2.8, 4.3, 'chair'],
+            [-2.8, -3.4, 'desk'], [2.8, -3.4, 'desk'],
+            [-5.5, 6.2, 'chair'], [5.5, 6.2, 'chair'],
+            [-5.6, -4.6, 'chair'], [5.6, -4.6, 'chair'],
+            [-5.5, 1.0, 'desk'],   [5.5, 1.0, 'desk'],
+            [0.0, 6.5, 'tissue'],  [0.0, -4.8, 'tissue']
+          ];
+          for (const [x, z, type] of heavySpots) {
+            const y = type === 'desk' ? 0.36 : (type === 'chair' ? 0.30 : 0.20);
+            this.addProp(pid++, type, x, y, z);
+          }
+        }
+
+        addProp(id, type, x, y, z) {
+          const spec = PROP_MAP[type];
+          this.props.push({
+            id,
+            type,
+            name: spec.name,
+            emoji: spec.emoji,
+            x, y, z,
+            vx: 0, vy: 0, vz: 0,
+            rotX: 0, rotY: this.rand() * Math.PI * 2, rotZ: 0,
+            state: 'IDLE', // IDLE | HELD | FLYING
+            holderId: null,
+            throwerId: null,
+            hasHit: false,
+            flightTime: 0
+          });
+        }
+
+        getPlayer() { return this.students[0]; }
+
+        isSafeToThrow() {
+          const st = this.teacher.state;
+          return st === 'WRITING' || st === 'OUTSIDE' || st === 'LEAVING' || st === 'SELF_STUDY';
+        }
+
+        // Player action: rush back to own seat & sit down doing homework
+        triggerReturnToSeat(studentId = 0) {
+          const s = this.students[studentId];
+          if (!s || this.status !== 'PLAYING') return false;
+          if (s.penaltyState !== 'NONE') return false;
+          if (s.seated) return true;
+          // Smoothly drop any held prop where student stands (prop conservation!)
+          if (s.heldPropId !== null) {
+            this.dropProp(s);
+          }
+          s.rushingToSeat = true;
+          return true;
+        }
+
+        dropProp(student) {
+          if (student.heldPropId === null) return;
+          const p = this.props[student.heldPropId];
+          if (p) {
+            p.state = 'IDLE';
+            p.holderId = null;
+            p.throwerId = null;
+            p.x = Math.max(ROOM.minX + 0.4, Math.min(ROOM.maxX - 0.4, student.x));
+            p.z = Math.max(ROOM.minZ + 0.4, Math.min(ROOM.maxZ - 0.4, student.z));
+            p.y = 0.24;
+            p.vx = 0; p.vy = 0; p.vz = 0;
+          }
+          student.heldPropId = null;
+        }
+
+        // Player or AI picks up nearest IDLE prop within radius (player MUST leave seat first!)
+        tryPickupProp(studentId, maxDist = 1.65) {
+          const s = this.students[studentId];
+          if (!s || this.status !== 'PLAYING') return false;
+          if (s.penaltyState !== 'NONE' || s.stunTimer > 0) return false;
+          if (s.isPlayer && s.seated) return false;
+          if (s.heldPropId !== null) return false;
+
+          let best = null;
+          let bestD2 = maxDist * maxDist;
+          for (let i = 0; i < this.props.length; i++) {
+            const p = this.props[i];
+            if (p.state !== 'IDLE') continue;
+            const dx = p.x - s.x;
+            const dz = p.z - s.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              best = p;
+            }
+          }
+          if (!best) return false;
+
+          s.seated = false;
+          s.rushingToSeat = false;
+          best.state = 'HELD';
+          best.holderId = s.id;
+          best.throwerId = null;
+          best.hasHit = false;
+          s.heldPropId = best.id;
+          this.emit('pickup', { studentId: s.id, propId: best.id, propType: best.type, propName: best.name });
+          return true;
+        }
+
+        // Throw currently held prop with aim-assist toward nearest classmate in front
+        tryThrowProp(studentId, explicitTargetId = null) {
+          const s = this.students[studentId];
+          if (!s || this.status !== 'PLAYING') return false;
+          if (s.penaltyState !== 'NONE' || s.stunTimer > 0 || s.throwCooldown > 0) return false;
+          if (s.seated) return false;
+          if (s.heldPropId === null) return false;
+
+          const p = this.props[s.heldPropId];
+          if (!p) { s.heldPropId = null; return false; }
+
+          const spec = PROP_MAP[p.type];
+          let dirX = Math.sin(s.rotY);
+          let dirZ = Math.cos(s.rotY);
+
+          // Find aim-assist target
+          let target = null;
+          if (explicitTargetId !== null && this.students[explicitTargetId] && explicitTargetId !== s.id) {
+            target = this.students[explicitTargetId];
+          } else {
+            let bestScore = Infinity;
+            const minDot = s.isPlayer ? 0.62 : 0.20; // Player must actually face/aim within forward cone!
+            const maxRange = s.isPlayer ? 8.8 : 11.5;
+            for (let i = 0; i < this.students.length; i++) {
+              const other = this.students[i];
+              if (other.id === s.id) continue;
+              const dx = other.x - s.x;
+              const dz = other.z - s.z;
+              const dist = Math.hypot(dx, dz);
+              if (dist < 0.5 || dist > maxRange) continue;
+              const dot = (dx / dist) * dirX + (dz / dist) * dirZ;
+              if (dot < minDot) continue;
+              const anglePenalty = (1 - dot) * 5.5;
+              const cdPenalty = other.hitCooldown > 0 ? 14.0 : 0;
+              const score = dist + anglePenalty + cdPenalty;
+              if (score < bestScore) {
+                bestScore = score;
+                target = other;
+              }
+            }
+          }
+
+          let flightDist = 6.0;
+          if (target) {
+            const dx = target.x - s.x;
+            const dz = target.z - s.z;
+            const d = Math.hypot(dx, dz);
+            if (d > 0.01) {
+              const tDirX = dx / d;
+              const tDirZ = dz / d;
+              const blend = s.isPlayer ? 0.38 : 0.85; // Player must actually aim; subtle soft assist only!
+              const bx = dirX * (1 - blend) + tDirX * blend;
+              const bz = dirZ * (1 - blend) + tDirZ * blend;
+              const bLen = Math.hypot(bx, bz) || 1;
+              dirX = bx / bLen;
+              dirZ = bz / bLen;
+              if (!s.isPlayer) s.rotY = Math.atan2(dirX, dirZ);
+              flightDist = Math.min(12.0, d);
+            }
+          }
+
+          const speed = spec.speed;
+          const timeToTarget = Math.max(0.18, Math.min(0.95, flightDist / speed));
+          // Gravity = -14.5 m/s^2, compute vy to reach target chest height (0.95m) from hand height (1.15m)
+          const g = 14.5;
+          const startY = 1.15;
+          const targetY = 0.95;
+          const vy = Math.min(spec.arcY + 1.2, Math.max(1.6, ((targetY - startY) + 0.5 * g * timeToTarget * timeToTarget) / timeToTarget));
+
+          p.state = 'FLYING';
+          p.holderId = null;
+          p.throwerId = s.id;
+          p.hasHit = false;
+          p.flightTime = 0;
+          p.x = s.x + dirX * 0.45;
+          p.y = startY;
+          p.z = s.z + dirZ * 0.45;
+          p.vx = dirX * speed;
+          p.vy = vy;
+          p.vz = dirZ * speed;
+
+          s.heldPropId = null;
+          s.throwCooldown = s.isPlayer ? (this.chaosMode ? 0.32 : 0.50) : 0.30;
+          s.seated = false;
+          s.rushingToSeat = false;
+
+          this.emit('throw', { studentId: s.id, propId: p.id, propType: p.type, propName: p.name });
+          return true;
+        }
+
+        // Combined context button for mobile: if holding -> throw, else -> pickup
+        triggerPrimaryAction(studentId = 0) {
+          const s = this.students[studentId];
+          if (!s || this.status !== 'PLAYING') return false;
+          if (s.penaltyState !== 'NONE' || s.stunTimer > 0) return false;
+          if (s.heldPropId !== null) {
+            return this.tryThrowProp(studentId);
+          }
+          return this.tryPickupProp(studentId);
+        }
+
+        // Apply exact matching 2-phase penalty: 10+10, 15+15, 20+20, 25+25, 30+30!
+        getNextPenaltySec() {
+          return 5;
+        }
+
+        applyPenalty(student) {
+          if (student.penaltyState !== 'NONE') return;
+          if (student.heldPropId !== null) {
+            this.dropProp(student);
+          }
+          const penSec = this.getNextPenaltySec(student);
+          student.caughtCount++;
+          student.seated = false;
+          student.rushingToSeat = false;
+          student.vx = 0;
+          student.vz = 0;
+          student.x = student.seat.seatX;
+          student.z = student.seat.seatZ;
+          student.rotY = Math.PI; // face front teacher
+          student.penaltyState = 'STANDING';
+          student.penaltyTimer = penSec;
+          student.penaltyHomeworkDur = penSec;
+          student.aiState = 'SEATED';
+          student.aiTimer = 0.35;
+          student.aiStuckTime = 0;
+          if (student.isPlayer) {
+            this.caughtCount++;
+            this.combo = 0;
+            this.emit('player_caught', {
+              standSec: penSec,
+              homeworkSec: penSec
+            });
+          } else {
+            this.emit('ai_caught', { studentId: student.id, name: student.name, standSec: penSec, homeworkSec: penSec });
+          }
+        }
+
+        step(dt, input = { moveX: 0, moveZ: 0 }) {
+          if (this.status !== 'PLAYING') return;
+          const clampedDt = Math.min(0.05, Math.max(0.001, dt));
+          this.elapsed += clampedDt;
+          this.timeLeft = Math.max(0, this.timeLeft - clampedDt);
+          if (this.comboTimer > 0) {
+            this.comboTimer -= clampedDt;
+            if (this.comboTimer <= 0) this.combo = 0;
+          }
+
+          // Activate 50-second chaos / self-study mode when remaining time <= 50s
+          if (!this.chaosMode && this.timeLeft <= 50) {
+            this.chaosMode = true;
+            this.emit('chaos_start', { timeLeft: this.timeLeft });
+            // High chance teacher immediately goes to self-study or steps out
+            if (this.teacher.state === 'WRITING' || this.teacher.state === 'WATCHING') {
+              this.teacher.state = 'SELF_STUDY';
+              this.teacher.timer = this.randRange(12, 18);
+            }
+          }
+
+          if (this.timeLeft <= 0) {
+            this.status = 'TIMEOUT';
+            this.emit('stage_timeout', { stage: this.stage, hits: this.hits, target: this.config.targetHits });
+            return;
+          }
+
+          this.updateTeacher(clampedDt);
+          this.updatePlayer(clampedDt, input);
+          this.updateAIClassmates(clampedDt);
+          this.updateProps(clampedDt);
+
+          // Check stage clear
+          if (this.hits >= this.config.targetHits) {
+            this.status = 'CLEAR';
+            this.emit('stage_clear', {
+              stage: this.stage,
+              hits: this.hits,
+              timeLeft: this.timeLeft,
+              caughtCount: this.caughtCount
+            });
+          }
+        }
+
+        updateTeacher(dt) {
+          const t = this.teacher;
+          t.timer -= dt;
+
+          if (t.state === 'WRITING') {
+            // Slide naturally left/right right in front of the whiteboard while writing
+            const dxW = t.writeTargetX - t.x;
+            if (Math.abs(dxW) < 0.12) {
+              t.writeTargetX = this.randRange(-2.0, 2.0);
+            } else {
+              t.x += Math.sign(dxW) * Math.min(Math.abs(dxW), 1.35 * dt);
+            }
+            t.z += (ROOM.whiteboardZ - t.z) * Math.min(1, dt * 6);
+            t.rotY = Math.PI; // facing whiteboard (-Z)
+            if (t.timer <= 0) {
+              // Decide next state: in chaos mode, mostly SELF_STUDY or LEAVING!
+              const r = this.rand();
+              const selfProb = this.chaosMode ? 0.52 : this.config.selfStudyChance;
+              const leaveProb = this.chaosMode ? 0.34 : this.config.leaveChance;
+              if (r < selfProb) {
+                t.state = 'LEAVING';
+                t.nextAfterLeave = 'SELF_STUDY';
+                t.timer = 2.6;
+                this.emit('teacher_state', { state: 'LEAVING' });
+              } else if (r < selfProb + leaveProb) {
+                t.state = 'LEAVING';
+                t.nextAfterLeave = 'OUTSIDE';
+                t.timer = 2.6;
+                this.emit('teacher_state', { state: 'LEAVING' });
+              } else {
+                t.state = 'WARNING';
+                t.timer = this.config.warnDur;
+                this.emit('teacher_state', { state: 'WARNING' });
+              }
+            }
+          } else if (t.state === 'WARNING') {
+            // Subtle head turn telegraph
+            t.rotY = Math.PI * 0.55;
+            if (t.timer <= 0) {
+              t.state = 'WATCHING';
+              t.timer = this.randRange(this.config.watchMin, this.config.watchMax);
+              t.caughtThisWatch = false;
+              this.emit('teacher_state', { state: 'WATCHING' });
+            }
+          } else if (t.state === 'WATCHING') {
+            t.scanAngle = Math.sin(this.elapsed * 2.2) * 0.45;
+            t.rotY = t.scanAngle; // facing class (+Z)
+            // Check all students: anyone NOT seated doing homework (or holding a prop) gets caught!
+            for (let i = 0; i < this.students.length; i++) {
+              const s = this.students[i];
+              if (s.penaltyState !== 'NONE') continue;
+              const isProperlySeated = s.seated && s.heldPropId === null;
+              if (!isProperlySeated) {
+                this.applyPenalty(s);
+              }
+            }
+            if (t.timer <= 0) {
+              t.state = 'WRITING';
+              // Randomize writing duration with occasional quick surprise turn-back!
+              const isQuickTurn = this.rand() < 0.38;
+              t.timer = isQuickTurn
+                ? this.randRange(Math.max(1.0, this.config.writeMin * 0.65), this.config.writeMin + 0.5)
+                : this.randRange(this.config.writeMin, this.config.writeMax);
+              t.writeTargetX = this.randRange(-2.0, 2.0);
+              this.emit('teacher_state', { state: 'WRITING' });
+            }
+          } else if (t.state === 'LEAVING') {
+            // Walk orthogonally to door then hallway
+            const speed = 4.2;
+            if (Math.abs(t.z - ROOM.doorZ) > 0.15) {
+              t.z += Math.sign(ROOM.doorZ - t.z) * Math.min(Math.abs(ROOM.doorZ - t.z), speed * dt);
+              t.rotY = ROOM.doorZ > t.z ? 0 : Math.PI;
+            } else {
+              t.x += Math.min(ROOM.hallwayX - t.x, speed * dt);
+              t.rotY = Math.PI * 0.5;
+            }
+            if (t.x >= ROOM.hallwayX - 0.15 || t.timer <= 0) {
+              t.x = ROOM.hallwayX;
+              t.z = ROOM.doorZ;
+              if (t.nextAfterLeave === 'SELF_STUDY') {
+                t.state = 'SELF_STUDY';
+                t.timer = this.randRange(11, 17);
+                this.emit('teacher_state', { state: 'SELF_STUDY' });
+              } else {
+                t.state = 'OUTSIDE';
+                t.timer = this.randRange(6.5, 11.5);
+                this.emit('teacher_state', { state: 'OUTSIDE' });
+              }
+            }
+          } else if (t.state === 'OUTSIDE' || t.state === 'SELF_STUDY') {
+            t.x = ROOM.hallwayX;
+            t.z = ROOM.doorZ;
+            if (t.timer <= 0) {
+              if (this.chaosMode && this.rand() < 0.55) {
+                // Stay in self-study / outside longer during 50s chaos!
+                t.state = this.rand() < 0.65 ? 'SELF_STUDY' : 'OUTSIDE';
+                t.timer = this.randRange(9, 15);
+                this.emit('teacher_state', { state: t.state });
+              } else {
+                t.state = 'RETURNING';
+                t.timer = 2.6;
+                this.emit('teacher_state', { state: 'RETURNING' });
+              }
+            }
+          } else if (t.state === 'RETURNING') {
+            const speed = 3.8;
+            if (t.x > ROOM.whiteboardX + 0.2) {
+              t.x -= Math.min(t.x - ROOM.whiteboardX, speed * dt);
+              t.rotY = -Math.PI * 0.5;
+            } else {
+              t.z += Math.sign(ROOM.whiteboardZ - t.z) * Math.min(Math.abs(ROOM.whiteboardZ - t.z), speed * dt);
+              t.rotY = Math.PI;
+            }
+            if ((Math.abs(t.x - ROOM.whiteboardX) <= 0.25 && Math.abs(t.z - ROOM.whiteboardZ) <= 0.25) || t.timer <= 0) {
+              t.x = ROOM.whiteboardX;
+              t.z = ROOM.whiteboardZ;
+              // Brief warning before watching so player can react if they missed footsteps
+              t.state = 'WARNING';
+              t.timer = Math.max(1.25, this.config.warnDur * 0.9);
+              this.emit('teacher_state', { state: 'WARNING' });
+            }
+          }
+        }
+
+        updateStudentPenalty(s, dt) {
+          if (s.penaltyState === 'NONE') return false;
+          s.penaltyTimer -= dt;
+          s.x = s.seat.seatX;
+          s.z = s.seat.seatZ;
+          s.vx = 0;
+          s.vz = 0;
+          s.rotY = Math.PI;
+          if (s.penaltyState === 'STANDING') {
+            s.seated = false;
+            if (s.penaltyTimer <= 0) {
+              // Phase 2: Sit down and write homework for matching duration (10s, 15s, 20s, 25s, 30s)!
+              s.penaltyState = 'HOMEWORK';
+              s.penaltyTimer = s.penaltyHomeworkDur;
+              s.seated = true;
+              if (s.isPlayer) {
+                this.emit('player_homework_phase', { homeworkSec: s.penaltyHomeworkDur });
+              }
+            }
+          } else if (s.penaltyState === 'HOMEWORK') {
+            s.seated = true;
+            if (s.penaltyTimer <= 0) {
+              s.penaltyState = 'NONE';
+              s.penaltyTimer = 0;
+              s.seated = true;
+              s.aiState = 'SEATED';
+              s.aiTimer = 0.25;
+              s.aiStuckTime = 0;
+              if (s.isPlayer) {
+                this.emit('player_penalty_done', {});
+              }
+            }
+          }
+          return true;
+        }
+
+        updatePlayer(dt, input) {
+          const p = this.students[0];
+          if (p.throwCooldown > 0) p.throwCooldown = Math.max(0, p.throwCooldown - dt);
+          if (p.hitCooldown > 0) p.hitCooldown = Math.max(0, p.hitCooldown - dt);
+          if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
+          if (p.stunTimer > 0) p.stunTimer = Math.max(0, p.stunTimer - dt);
+
+          // Strict 2-phase penalty lock
+          if (this.updateStudentPenalty(p, dt)) return;
+          if (p.stunTimer > 0) return;
+
+          const ix = input.moveX || 0;
+          const iz = input.moveZ || 0;
+          const mag = Math.hypot(ix, iz);
+
+          // If player moves joystick manually, cancel rush-to-seat and stand up cleanly clear of own desk
+          if (mag > 0.12) {
+            if (p.seated) {
+              p.z = Math.min(ROOM.maxZ, p.seat.seatZ + 0.14);
+            }
+            p.rushingToSeat = false;
+            p.seated = false;
+            const chaosBoost = this.chaosMode ? 1.15 : 1.0;
+            const speed = (p.heldPropId !== null ? 6.1 : 7.0) * chaosBoost;
+            const nx = ix / Math.max(1, mag);
+            const nz = iz / Math.max(1, mag);
+            p.vx = nx * speed;
+            p.vz = nz * speed;
+            p.x = Math.max(ROOM.minX, Math.min(ROOM.maxX, p.x + p.vx * dt));
+            p.z = Math.max(ROOM.minZ, Math.min(ROOM.maxZ, p.z + p.vz * dt));
+            p.rotY = Math.atan2(nx, nz);
+            this.resolveDeskCollision(p);
+          } else if (p.rushingToSeat) {
+            const dx = p.seat.seatX - p.x;
+            const dz = p.seat.seatZ - p.z;
+            const dist = Math.hypot(dx, dz);
+            const rushSpeed = 7.8;
+            if (dist <= rushSpeed * dt + 0.25) {
+              p.x = p.seat.seatX;
+              p.z = p.seat.seatZ;
+              p.vx = 0; p.vz = 0;
+              p.rotY = Math.PI;
+              p.seated = true;
+              p.rushingToSeat = false;
+              this.emit('player_seated', {});
+            } else {
+              p.vx = (dx / dist) * rushSpeed;
+              p.vz = (dz / dist) * rushSpeed;
+              p.x += p.vx * dt;
+              p.z += p.vz * dt;
+              p.rotY = Math.atan2(dx, dz);
+            }
+          } else {
+            p.vx = 0;
+            p.vz = 0;
+          }
+        }
+
+        // Smooth Circle-vs-AABB rounded-corner sliding collision (glides past desks without snagging!)
+        resolveDeskCollision(student) {
+          if (student.seated || student.rushingToSeat) return;
+          const halfW = 0.45;
+          const halfD = 0.27;
+          const r = 0.22;
+
+          for (let i = 0; i < this.seats.length; i++) {
+            const d = this.seats[i];
+            const closestX = Math.max(d.deskX - halfW, Math.min(student.x, d.deskX + halfW));
+            const closestZ = Math.max(d.deskZ - halfD, Math.min(student.z, d.deskZ + halfD));
+            let dx = student.x - closestX;
+            let dz = student.z - closestZ;
+            const distSq = dx * dx + dz * dz;
+            if (distSq < r * r) {
+              if (distSq > 0.00001) {
+                const dist = Math.sqrt(distSq);
+                const push = r - dist;
+                student.x += (dx / dist) * push;
+                student.z += (dz / dist) * push;
+              } else {
+                // Inside box center fallback: push out along shortest axis
+                const ox = (halfW + r) - Math.abs(student.x - d.deskX);
+                const oz = (halfD + r) - Math.abs(student.z - d.deskZ);
+                if (ox < oz) student.x += (student.x >= d.deskX ? ox : -ox);
+                else student.z += (student.z >= d.deskZ ? oz : -oz);
+              }
+            }
+          }
+
+          // Smooth Circle-vs-AABB for teacher podium (x=-2.6, z=-6.5)
+          const pHalfW = 0.72, pHalfD = 0.34;
+          const pcx = Math.max(ROOM.podiumX - pHalfW, Math.min(student.x, ROOM.podiumX + pHalfW));
+          const pcz = Math.max(ROOM.podiumZ - pHalfD, Math.min(student.z, ROOM.podiumZ + pHalfD));
+          const pdx = student.x - pcx;
+          const pdz = student.z - pcz;
+          const pDistSq = pdx * pdx + pdz * pdz;
+          if (pDistSq < r * r && pDistSq > 0.00001) {
+            const pd = Math.sqrt(pDistSq);
+            student.x += (pdx / pd) * (r - pd);
+            student.z += (pdz / pd) * (r - pd);
+          }
+
+          student.x = Math.max(ROOM.minX, Math.min(ROOM.maxX, student.x));
+          student.z = Math.max(ROOM.minZ, Math.min(ROOM.maxZ, student.z));
+        }
+
+        pickAisleWaypoint() {
+          const aislesX = [-5.5, -2.8, 0.0, 2.8, 5.5];
+          const aislesZ = [-4.6, -2.3, -0.1, 2.1, 4.3, 6.4];
+          if (this.rand() < 0.5) {
+            return {
+              x: aislesX[Math.floor(this.rand() * aislesX.length)],
+              z: this.randRange(-4.5, 6.4)
+            };
+          }
+          return {
+            x: this.randRange(-5.6, 5.6),
+            z: aislesZ[Math.floor(this.rand() * aislesZ.length)]
+          };
+        }
+
+        moveAIWithAvoidance(s, targetX, targetZ, spd, dt) {
+          const oldX = s.x;
+          const oldZ = s.z;
+          const dx = targetX - s.x;
+          const dz = targetZ - s.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.05) {
+            s.vx = 0; s.vz = 0;
+            return true;
+          }
+          s.vx = (dx / d) * spd;
+          s.vz = (dz / d) * spd;
+          s.x += s.vx * dt;
+          s.z += s.vz * dt;
+          s.rotY = Math.atan2(dx, dz);
+          this.resolveDeskCollision(s);
+
+          // Anti-stuck desk sidestep: if blocked by a desk, smoothly slide toward nearest vertical aisle!
+          const moved = Math.hypot(s.x - oldX, s.z - oldZ);
+          if (moved < spd * dt * 0.35) {
+            s.aiStuckTime += dt;
+            const aislesX = [-5.5, -2.8, 0.0, 2.8, 5.5];
+            let nearX = aislesX[0];
+            let bestDist = Infinity;
+            for (let k = 0; k < aislesX.length; k++) {
+              const ad = Math.abs(aislesX[k] - s.x);
+              if (ad < bestDist) { bestDist = ad; nearX = aislesX[k]; }
+            }
+            const sideDir = Math.abs(nearX - s.x) > 0.1 ? Math.sign(nearX - s.x) : (s.id % 2 === 0 ? 1 : -1);
+            s.vx = sideDir * spd;
+            s.vz = (dz >= 0 ? 0.35 : -0.35) * spd;
+            s.x += s.vx * dt;
+            s.z += s.vz * dt;
+            s.rotY = Math.atan2(s.vx, s.vz);
+            this.resolveDeskCollision(s);
+          } else {
+            s.aiStuckTime = Math.max(0, s.aiStuckTime - dt * 2);
+          }
+          return false;
+        }
+
+        updateAIClassmates(dt) {
+          const tState = this.teacher.state;
+          const isWildChaos = (tState === 'SELF_STUDY') || (this.chaosMode && (tState === 'OUTSIDE' || tState === 'LEAVING'));
+          const isSafe = this.isSafeToThrow();
+
+          for (let i = 1; i < this.students.length; i++) {
+            const s = this.students[i];
+            if (s.throwCooldown > 0) s.throwCooldown = Math.max(0, s.throwCooldown - dt);
+            if (s.hitCooldown > 0) s.hitCooldown = Math.max(0, s.hitCooldown - dt);
+            if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
+            if (s.stunTimer > 0) { s.stunTimer = Math.max(0, s.stunTimer - dt); continue; }
+            if (this.updateStudentPenalty(s, dt)) continue;
+
+            // If teacher warns or returns, AI scrambles back to seat!
+            if ((tState === 'WARNING' || tState === 'WATCHING' || tState === 'RETURNING') && !s.seated) {
+              if (s.heldPropId !== null) this.dropProp(s);
+              s.aiState = 'RETURN_SEAT';
+              s.aiStuckTime = 0;
+            }
+
+            // Safety guard: if teacher is NOT watching and AI was returning to seat, immediately resume chaos!
+            if (isSafe && s.aiState === 'RETURN_SEAT') {
+              const wp = this.pickAisleWaypoint();
+              s.aiRoamX = wp.x;
+              s.aiRoamZ = wp.z;
+              s.aiState = 'ROAM';
+              s.aiTimer = this.randRange(0.8, 1.8);
+            }
+
+            if (s.aiState === 'RETURN_SEAT') {
+              const dx = s.seat.seatX - s.x;
+              const dz = s.seat.seatZ - s.z;
+              const dist = Math.hypot(dx, dz);
+              const spd = 5.6 + (s.id % 4) * 0.7;
+              if (dist <= spd * dt + 0.22) {
+                s.x = s.seat.seatX;
+                s.z = s.seat.seatZ;
+                s.vx = 0; s.vz = 0;
+                s.rotY = Math.PI;
+                s.seated = true;
+                s.aiState = 'SEATED';
+                s.aiTimer = this.randRange(0.2, 0.7);
+              } else {
+                s.vx = (dx / dist) * spd;
+                s.vz = (dz / dist) * spd;
+                s.x += s.vx * dt;
+                s.z += s.vz * dt;
+                s.rotY = Math.atan2(dx, dz);
+              }
+              continue;
+            }
+
+            // Safety guard: if already holding a prop, MUST be in AIM_THROW (prevents pickup deadlock!)
+            if (s.heldPropId !== null && s.aiState !== 'AIM_THROW') {
+              s.seated = false;
+              s.aiState = 'AIM_THROW';
+              s.aiTimer = Math.max(0.15, s.throwCooldown);
+            }
+
+            if (s.aiState === 'SEATED') {
+              s.seated = true;
+              s.x = s.seat.seatX;
+              s.z = s.seat.seatZ;
+              s.vx = 0; s.vz = 0;
+              s.rotY = Math.PI;
+              s.aiTimer -= dt;
+              if (s.aiTimer <= 0 && isSafe) {
+                const activeProb = isWildChaos ? 0.99 : 0.92;
+                if (this.rand() < activeProb) {
+                  s.seated = false;
+                  s.aiStuckTime = 0;
+                  if (this.rand() < 0.45) {
+                    const wp = this.pickAisleWaypoint();
+                    s.aiState = 'ROAM';
+                    s.aiRoamX = wp.x;
+                    s.aiRoamZ = wp.z;
+                    s.aiTimer = this.randRange(1.0, 2.2);
+                  } else {
+                    s.aiState = 'SEEK_PROP';
+                    s.aiTimer = this.randRange(1.8, 3.0);
+                  }
+                } else {
+                  s.aiTimer = this.randRange(0.25, 0.7);
+                }
+              }
+            } else if (s.aiState === 'ROAM') {
+              if (!isSafe) { s.aiState = 'RETURN_SEAT'; continue; }
+              s.aiTimer -= dt;
+              const spd = isWildChaos ? 5.0 : 4.3;
+              const reached = this.moveAIWithAvoidance(s, s.aiRoamX, s.aiRoamZ, spd, dt);
+              if (reached || s.aiTimer <= 0 || s.aiStuckTime > 0.65) {
+                s.aiStuckTime = 0;
+                if (this.rand() < 0.70) {
+                  s.aiState = 'SEEK_PROP';
+                  s.aiTimer = this.randRange(1.6, 2.8);
+                } else {
+                  const wp = this.pickAisleWaypoint();
+                  s.aiRoamX = wp.x;
+                  s.aiRoamZ = wp.z;
+                  s.aiTimer = this.randRange(1.0, 2.0);
+                }
+              }
+            } else if (s.aiState === 'SEEK_PROP') {
+              if (!isSafe) { s.aiState = 'RETURN_SEAT'; continue; }
+              s.aiTimer -= dt;
+              // Find nearest idle prop
+              let best = null;
+              let bestD2 = 144;
+              for (let j = 0; j < this.props.length; j++) {
+                const pr = this.props[j];
+                if (pr.state !== 'IDLE') continue;
+                const d2 = (pr.x - s.x) ** 2 + (pr.z - s.z) ** 2;
+                if (d2 < bestD2) { bestD2 = d2; best = pr; }
+              }
+              if (!best || s.aiTimer <= 0 || s.aiStuckTime > 0.65) {
+                // No idle prop or took too long -> keep moving around aisles instead of freezing!
+                const wp = this.pickAisleWaypoint();
+                s.aiState = 'ROAM';
+                s.aiRoamX = wp.x;
+                s.aiRoamZ = wp.z;
+                s.aiTimer = this.randRange(0.9, 1.8);
+                s.aiStuckTime = 0;
+                continue;
+              }
+              if (bestD2 <= 2.1 * 2.1) {
+                if (this.tryPickupProp(s.id, 2.3)) {
+                  s.aiState = 'AIM_THROW';
+                  s.aiTargetStudentId = null;
+                  s.aiTimer = Math.max(0.22, Math.min(0.42, s.throwCooldown + 0.15));
+                  s.aiStuckTime = 0;
+                } else {
+                  const wp = this.pickAisleWaypoint();
+                  s.aiState = 'ROAM';
+                  s.aiRoamX = wp.x;
+                  s.aiRoamZ = wp.z;
+                  s.aiTimer = 0.8;
+                }
+              } else {
+                const spd = isWildChaos ? 5.2 : 4.5;
+                this.moveAIWithAvoidance(s, best.x, best.z, spd, dt);
+              }
+            } else if (s.aiState === 'AIM_THROW') {
+              if (!isSafe) { this.dropProp(s); s.aiState = 'RETURN_SEAT'; continue; }
+              if (s.heldPropId === null) {
+                const wp = this.pickAisleWaypoint();
+                s.aiState = 'ROAM';
+                s.aiRoamX = wp.x; s.aiRoamZ = wp.z;
+                s.aiTimer = 1.2;
+                continue;
+              }
+              // Pick target once on entry and smoothly face them without jittering!
+              if (s.aiTargetStudentId === null || s.aiTargetStudentId === s.id) {
+                let tid = Math.floor(this.rand() * this.students.length);
+                if (tid === s.id) tid = (tid + 1) % this.students.length;
+                if (tid === 0 && this.students[0].seated && this.students[0].penaltyState === 'NONE') {
+                  tid = 1 + Math.floor(this.rand() * (this.students.length - 1));
+                  if (tid === s.id) tid = (s.id % (this.students.length - 1)) + 1;
+                }
+                s.aiTargetStudentId = tid;
+              }
+              const tgt = this.students[s.aiTargetStudentId];
+              if (tgt) {
+                s.rotY = Math.atan2(tgt.x - s.x, tgt.z - s.z);
+              }
+              s.vx = 0; s.vz = 0;
+              s.aiTimer -= dt;
+              if (s.aiTimer > 0 || s.throwCooldown > 0) {
+                continue;
+              }
+              const targetId = s.aiTargetStudentId;
+              s.aiTargetStudentId = null;
+              if (this.tryThrowProp(s.id, targetId)) {
+                this.aiThrowsCount++;
+              } else if (s.heldPropId !== null) {
+                this.dropProp(s);
+              }
+              const wp = this.pickAisleWaypoint();
+              s.aiState = 'ROAM';
+              s.aiRoamX = wp.x;
+              s.aiRoamZ = wp.z;
+              s.aiTimer = this.randRange(0.7, 1.5);
+            }
+          }
+        }
+
+        updateProps(dt) {
+          const g = 14.5;
+          for (let i = 0; i < this.props.length; i++) {
+            const p = this.props[i];
+            if (p.state === 'HELD') {
+              const h = this.students[p.holderId];
+              if (!h || h.heldPropId !== p.id) {
+                p.state = 'IDLE';
+                p.holderId = null;
+                p.y = 0.24;
+              } else {
+                p.x = h.x + Math.sin(h.rotY) * 0.42;
+                p.z = h.z + Math.cos(h.rotY) * 0.42;
+                p.y = 1.15;
+                p.rotY = h.rotY;
+              }
+              continue;
+            }
+
+            if (p.state !== 'FLYING') continue;
+
+            const spec = PROP_MAP[p.type];
+            p.flightTime += dt;
+            p.vy -= g * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.z += p.vz * dt;
+            p.rotX += dt * 7.5;
+            p.rotZ += dt * 4.5;
+
+            // Check wall bounces
+            if (p.x < ROOM.minX) { p.x = ROOM.minX; p.vx = Math.abs(p.vx) * spec.bounce; }
+            if (p.x > ROOM.maxX) { p.x = ROOM.maxX; p.vx = -Math.abs(p.vx) * spec.bounce; }
+            if (p.z < ROOM.minZ) { p.z = ROOM.minZ; p.vz = Math.abs(p.vz) * spec.bounce; }
+            if (p.z > ROOM.maxZ) { p.z = ROOM.maxZ; p.vz = -Math.abs(p.vz) * spec.bounce; }
+
+            // Check student hit (single hit per throw, never hits thrower)
+            if (!p.hasHit && p.y >= 0.2 && p.y <= 1.95) {
+              const hitR = spec.radius + 0.22;
+              const hitR2 = hitR * hitR;
+              for (let j = 0; j < this.students.length; j++) {
+                const st = this.students[j];
+                if (st.id === p.throwerId) continue;
+                const dx = p.x - st.x;
+                const dz = p.z - st.z;
+                if (dx * dx + dz * dz <= hitR2) {
+                  p.hasHit = true;
+                  // Deflect prop realistically
+                  p.vx = -p.vx * 0.25 + (this.rand() - 0.5) * 2.0;
+                  p.vz = -p.vz * 0.25 + (this.rand() - 0.5) * 2.0;
+                  p.vy = 2.6;
+                  st.hitFlash = 0.65;
+
+                  if (p.throwerId === 0 && !st.isPlayer) {
+                    // Player scored a hit on a classmate! (3.2s per-classmate cooldown prevents cheese spam)
+                    let scored = false;
+                    if (st.hitCooldown <= 0) {
+                      this.hits++;
+                      this.combo++;
+                      this.comboTimer = 4.2;
+                      st.hitCooldown = this.chaosMode ? 1.1 : 2.0;
+                      scored = true;
+                    }
+                    st.stunTimer = Math.max(st.stunTimer, 0.75);
+                    this.emit('hit_classmate', {
+                      targetId: st.id,
+                      targetName: st.name,
+                      propType: p.type,
+                      propName: p.name,
+                      propEmoji: p.emoji,
+                      hits: this.hits,
+                      target: this.config.targetHits,
+                      combo: this.combo,
+                      scored,
+                      x: st.x,
+                      z: st.z
+                    });
+                  } else if (st.isPlayer) {
+                    st.hitFlash = 0.7;
+                    if (st.penaltyState === 'NONE' && !st.seated) {
+                      st.stunTimer = Math.max(st.stunTimer, 0.65);
+                      if (st.heldPropId !== null) this.dropProp(st);
+                    }
+                    this.emit('player_hit', { propName: p.name, propEmoji: p.emoji });
+                  } else {
+                    st.stunTimer = Math.max(st.stunTimer, 0.35);
+                    if (st.heldPropId !== null) this.dropProp(st);
+                    this.emit('ai_hit', { propType: p.type, x: st.x, z: st.z });
+                  }
+                  break;
+                }
+              }
+            }
+
+            // Floor bounce & settle back to IDLE (conserved!)
+            const floorY = p.type === 'desk' ? 0.36 : (p.type === 'chair' ? 0.30 : 0.22);
+            if (p.y <= floorY) {
+              p.y = floorY;
+              if (Math.abs(p.vy) > 1.8 && p.flightTime < 2.2) {
+                p.vy = Math.abs(p.vy) * spec.bounce;
+                p.vx *= 0.65;
+                p.vz *= 0.65;
+              } else {
+                p.state = 'IDLE';
+                p.vx = 0; p.vy = 0; p.vz = 0;
+                p.rotX = 0; p.rotZ = 0;
+                p.throwerId = null;
+                p.hasHit = false;
+              }
+            }
+          }
+        }
+      }
+
+      return {
+        ROOM,
+        STUDENT_NAMES,
+        PROP_TYPES,
+        PROP_MAP,
+        TOTAL_STAGES,
+        getStageConfig,
+        Simulation
+      };
+    })();
+
+    // =========================================================================
+    // 2. EXTENDED WEB AUDIO SYNTHESIZER (36s+ Dual-Theme BGM + Physical SFX)
+    // =========================================================================
+    class ClassroomAudio {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.mode = 'calm'; // 'calm' | 'chaos'
+        this.stepIdx = 0;
+        this.timer = null;
+        this.started = false;
+      }
+
+      init() {
+        if (this.ctx) {
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : 0.28;
+        this.master.connect(this.ctx.destination);
+        this.started = true;
+        this.startLoop();
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.master && this.ctx) {
+          this.master.gain.setTargetAtTime(this.muted ? 0 : 0.28, this.ctx.currentTime, 0.04);
+        }
+        return this.muted;
+      }
+
+      setMode(m) {
+        if (this.mode !== m) {
+          this.mode = m;
+        }
+      }
+
+      playTone(freq, dur, type = 'triangle', vol = 0.22, delay = 0) {
+        if (!this.ctx || this.muted || freq <= 0) return;
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+
+      playNoise(dur, filterFreq, vol = 0.18) {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const len = Math.floor(this.ctx.sampleRate * dur);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.value = filterFreq;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(filt);
+        filt.connect(gain);
+        gain.connect(this.master);
+        src.start(now);
+      }
+
+      startLoop() {
+        if (this.timer) clearInterval(this.timer);
+        // 128-step (~38.4s at 300ms/step) multi-section schoolyard melody & calm study progression
+        const calmNotes = [
+          261.6, 329.6, 392.0, 523.3, 493.9, 392.0, 329.6, 293.7,
+          220.0, 261.6, 329.6, 440.0, 392.0, 329.6, 261.6, 246.9,
+          174.6, 220.0, 261.6, 349.2, 329.6, 261.6, 220.0, 196.0,
+          196.0, 246.9, 293.7, 392.0, 349.2, 329.6, 293.7, 246.9,
+          261.6, 329.6, 392.0, 440.0, 523.3, 440.0, 392.0, 329.6,
+          293.7, 349.2, 440.0, 587.3, 523.3, 440.0, 349.2, 293.7,
+          246.9, 293.7, 392.0, 493.9, 440.0, 392.0, 329.6, 293.7,
+          261.6, 329.6, 392.0, 523.3, 659.3, 523.3, 392.0, 329.6
+        ];
+        const chaosBass = [
+          130.8, 0, 130.8, 164.8, 196.0, 0, 174.6, 164.8,
+          146.8, 0, 146.8, 174.6, 220.0, 0, 196.0, 174.6,
+          110.0, 0, 110.0, 130.8, 164.8, 0, 146.8, 130.8,
+          196.0, 0, 196.0, 220.0, 246.9, 196.0, 164.8, 146.8
+        ];
+        const chaosLead = [
+          523.3, 0, 659.3, 587.3, 523.3, 440.0, 392.0, 0,
+          587.3, 0, 698.5, 659.3, 587.3, 523.3, 493.9, 0,
+          659.3, 784.0, 659.3, 523.3, 587.3, 659.3, 523.3, 440.0,
+          392.0, 493.9, 587.3, 659.3, 784.0, 0, 659.3, 587.3,
+          523.3, 659.3, 784.0, 880.0, 784.0, 659.3, 587.3, 523.3,
+          587.3, 698.5, 880.0, 784.0, 698.5, 659.3, 587.3, 0,
+          440.0, 523.3, 659.3, 587.3, 523.3, 440.0, 392.0, 440.0,
+          493.9, 587.3, 659.3, 784.0, 880.0, 784.0, 659.3, 523.3
+        ];
+
+        this.timer = setInterval(() => {
+          if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+          const idx = this.stepIdx++;
+          if (this.mode === 'calm') {
+            const note = calmNotes[idx % calmNotes.length];
+            this.playTone(note, 0.42, 'sine', 0.12);
+            if (idx % 4 === 0) {
+              this.playTone(note * 0.5, 0.65, 'triangle', 0.08);
+            }
+          } else {
+            const bass = chaosBass[idx % chaosBass.length];
+            const lead = chaosLead[idx % chaosLead.length];
+            if (bass > 0) this.playTone(bass, 0.22, 'sawtooth', 0.09);
+            if (lead > 0) this.playTone(lead, 0.20, 'triangle', 0.13);
+            if (idx % 2 === 1) this.playNoise(0.04, 6500, 0.05);
+          }
+        }, 280);
+      }
+
+      sfxPickup() {
+        this.playTone(440, 0.08, 'triangle', 0.18);
+        this.playTone(587.3, 0.09, 'triangle', 0.16, 0.05);
+      }
+
+      sfxThrow(propType) {
+        if (propType === 'desk' || propType === 'chair') {
+          this.playNoise(0.14, 420, 0.22);
+          this.playTone(130, 0.14, 'triangle', 0.20);
+        } else if (propType === 'tissue') {
+          this.playNoise(0.11, 2200, 0.14);
+        } else {
+          this.playNoise(0.09, 1200, 0.16);
+          this.playTone(320, 0.08, 'sine', 0.14);
+        }
+      }
+
+      sfxHit(propType) {
+        if (propType === 'bottle') {
+          this.playTone(480, 0.12, 'sine', 0.28);
+          this.playTone(260, 0.14, 'triangle', 0.22, 0.03);
+        } else if (propType === 'desk' || propType === 'chair') {
+          this.playNoise(0.18, 350, 0.30);
+          this.playTone(110, 0.22, 'sawtooth', 0.22);
+        } else if (propType === 'tissue') {
+          this.playNoise(0.12, 1800, 0.20);
+          this.playTone(520, 0.10, 'sine', 0.16);
+        } else {
+          this.playNoise(0.10, 900, 0.22);
+          this.playTone(620, 0.10, 'triangle', 0.20, 0.02);
+        }
+      }
+
+      sfxWarn() {
+        this.playTone(660, 0.12, 'square', 0.16);
+        this.playTone(880, 0.16, 'square', 0.16, 0.14);
+      }
+
+      sfxCaught() {
+        this.playTone(220, 0.25, 'sawtooth', 0.24);
+        this.playTone(185, 0.35, 'sawtooth', 0.24, 0.20);
+      }
+
+      sfxClear() {
+        const notes = [523.3, 659.3, 784.0, 1046.5];
+        notes.forEach((n, i) => this.playTone(n, 0.28, 'triangle', 0.22, i * 0.10));
+      }
+    }
+
+    // =========================================================================
+    // 3. THREE.JS 3D CLASSROOM RENDERER (Organic Lathe Kids + Dynamic Lighting)
+    // =========================================================================
+    (function bootstrapApp() {
+      if (typeof window === 'undefined' || typeof THREE === 'undefined') return;
+
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+      renderer.shadowMap.enabled = false;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#dbeafe');
+      scene.fog = new THREE.Fog('#dbeafe', 24, 48);
+
+      const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.1, 80);
+
+      function handleResize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        // Natural-FOV: 64° portrait / 52° landscape
+        camera.fov = h >= w ? 64 : 52;
+        camera.updateProjectionMatrix();
+      }
+      window.addEventListener('resize', handleResize);
+      handleResize();
+
+      // Eye-friendly lighting (Zero ceiling box obstruction)
+      const hemiLight = new THREE.HemisphereLight('#fffbeb', '#cbd5e1', 0.78);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight('#fff7ed', 0.82);
+      sunLight.position.set(-10, 14, 4);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      sunLight.shadow.camera.left = -10;
+      sunLight.shadow.camera.right = 10;
+      sunLight.shadow.camera.top = 10;
+      sunLight.shadow.camera.bottom = -10;
+      scene.add(sunLight);
+
+      const chaosLightA = new THREE.PointLight('#f472b6', 0, 18);
+      chaosLightA.position.set(-3.5, 4.5, 0);
+      scene.add(chaosLightA);
+
+      const chaosLightB = new THREE.PointLight('#38bdf8', 0, 18);
+      chaosLightB.position.set(3.5, 4.5, 2);
+      scene.add(chaosLightB);
+
+      // Procedural Textures
+      function makeWoodFloorTex() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const g = c.getContext('2d');
+        g.fillStyle = '#d6b48c';
+        g.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y += 32) {
+          g.fillStyle = (y % 64 === 0) ? '#cfa97e' : '#dcb992';
+          g.fillRect(0, y, 256, 30);
+          g.fillStyle = '#b48a5a';
+          g.fillRect(0, y + 30, 256, 2);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(7, 8);
+        return tex;
+      }
+
+      function makeWhiteboardTex() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 256;
+        const g = c.getContext('2d');
+        g.fillStyle = '#f8fafc';
+        g.fillRect(0, 0, 512, 256);
+        g.strokeStyle = '#94a3b8';
+        g.lineWidth = 8;
+        g.strokeRect(4, 4, 504, 248);
+        g.fillStyle = '#1e3a8a';
+        g.font = 'bold 28px sans-serif';
+        g.fillText('國語・數學綜合課', 28, 52);
+        g.fillStyle = '#0f172a';
+        g.font = '24px monospace';
+        g.fillText('1) 3x + 12 = 42  =>  x = 10', 34, 108);
+        g.fillText('2) 15 × 6 - 18 = 72', 34, 148);
+        g.fillStyle = '#dc2626';
+        g.font = 'bold 22px sans-serif';
+        g.fillText('★ 上課乖乖寫作業！', 34, 204);
+        g.fillStyle = '#059669';
+        g.font = '20px sans-serif';
+        g.fillText('值日生：小明', 350, 50);
+        return new THREE.CanvasTexture(c);
+      }
+
+      // Build Static Classroom Shell
+      const floorGeo = new THREE.PlaneGeometry(14.6, 16.4);
+      const floorMat = new THREE.MeshLambertMaterial({ map: makeWoodFloorTex() });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // Hallway floor outside right front door
+      const hallFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(5, 16.4),
+        new THREE.MeshLambertMaterial({ color: '#e2e8f0' })
+      );
+      hallFloor.rotation.x = -Math.PI / 2;
+      hallFloor.position.set(9.8, -0.01, 0);
+      hallFloor.receiveShadow = true;
+      scene.add(hallFloor);
+
+      const wallMat = new THREE.MeshLambertMaterial({ color: '#fef9c3' });
+      const trimMat = new THREE.MeshLambertMaterial({ color: '#b45309' });
+
+      // Front wall (z = -8.1)
+      const frontWall = new THREE.Mesh(new THREE.BoxGeometry(14.6, 4.4, 0.25), wallMat);
+      frontWall.position.set(0, 2.2, -8.1);
+      scene.add(frontWall);
+
+      // Whiteboard
+      const wbFrame = new THREE.Mesh(new THREE.BoxGeometry(6.8, 2.2, 0.12), new THREE.MeshLambertMaterial({ color: '#64748b' }));
+      wbFrame.position.set(0, 2.05, -7.92);
+      scene.add(wbFrame);
+      const wbSurface = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 1.98), new THREE.MeshLambertMaterial({ map: makeWhiteboardTex() }));
+      wbSurface.position.set(0, 2.05, -7.85);
+      scene.add(wbSurface);
+
+      // Teacher Podium
+      const podium = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.95, 0.72), trimMat);
+      podium.position.set(-2.6, 0.475, -6.5);
+      podium.castShadow = true;
+      podium.receiveShadow = true;
+      scene.add(podium);
+
+      // Left Window Wall (x = -7.2)
+      const leftWallLower = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.2, 16.4), wallMat);
+      leftWallLower.position.set(-7.2, 0.6, 0);
+      scene.add(leftWallLower);
+      const leftWallUpper = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.8, 16.4), wallMat);
+      leftWallUpper.position.set(-7.2, 4.0, 0);
+      scene.add(leftWallUpper);
+      const glassMat = new THREE.MeshLambertMaterial({ color: '#bae6fd', transparent: true, opacity: 0.45 });
+      const winGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 15.2), glassMat);
+      winGlass.position.set(-7.2, 2.4, 0);
+      scene.add(winGlass);
+
+      // Right Wall with Open Front Doorway (z = -6.0)
+      const rightWallBack = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4.4, 13.0), wallMat);
+      rightWallBack.position.set(7.2, 2.2, 1.6);
+      scene.add(rightWallBack);
+      const rightWallDoorTop = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.6, 3.2), wallMat);
+      rightWallDoorTop.position.set(7.2, 3.6, -6.5);
+      scene.add(rightWallDoorTop);
+      // Door frame
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.8, 0.14), trimMat);
+      doorFrame.position.set(7.2, 1.4, -4.9);
+      scene.add(doorFrame);
+
+      // Back wall (low wainscot so camera never clips when player is at back row)
+      const backWallLow = new THREE.Mesh(new THREE.BoxGeometry(14.6, 1.35, 0.25), wallMat);
+      backWallLow.position.set(0, 0.675, 8.1);
+      scene.add(backWallLow);
+
+      // Shared Geometry Builders
+      const deskTopGeo = new THREE.BoxGeometry(0.96, 0.08, 0.62);
+      const deskLegGeo = new THREE.BoxGeometry(0.07, 0.70, 0.07);
+      const chairSeatGeo = new THREE.BoxGeometry(0.46, 0.06, 0.44);
+      const chairBackGeo = new THREE.BoxGeometry(0.46, 0.42, 0.06);
+      const woodDeskMat = new THREE.MeshLambertMaterial({ color: '#d99b52' });
+      const woodLegMat = new THREE.MeshLambertMaterial({ color: '#78350f' });
+      const chairMat = new THREE.MeshLambertMaterial({ color: '#b45309' });
+
+      function createDeskMesh() {
+        const g = new THREE.Group();
+        const top = new THREE.Mesh(deskTopGeo, woodDeskMat);
+        top.position.y = 0.72;
+        top.castShadow = true;
+        top.receiveShadow = true;
+        g.add(top);
+        const offsets = [[-0.4, -0.24], [0.4, -0.24], [-0.4, 0.24], [0.4, 0.24]];
+        for (const [lx, lz] of offsets) {
+          const leg = new THREE.Mesh(deskLegGeo, woodLegMat);
+          leg.position.set(lx, 0.35, lz);
+          g.add(leg);
+        }
+        // Open homework notebook on every student desk
+        const nb = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.016, 0.24),
+          new THREE.MeshLambertMaterial({ color: '#ffffff' })
+        );
+        nb.position.set(0, 0.77, 0.08);
+        g.add(nb);
+        const nbSpine = new THREE.Mesh(
+          new THREE.BoxGeometry(0.015, 0.018, 0.24),
+          new THREE.MeshLambertMaterial({ color: '#94a3b8' })
+        );
+        nbSpine.position.set(0, 0.772, 0.08);
+        g.add(nbSpine);
+        return g;
+      }
+
+      function createChairMesh() {
+        const g = new THREE.Group();
+        const seat = new THREE.Mesh(chairSeatGeo, chairMat);
+        seat.position.y = 0.42;
+        seat.castShadow = true;
+        g.add(seat);
+        const back = new THREE.Mesh(chairBackGeo, chairMat);
+        back.position.set(0, 0.66, 0.19);
+        g.add(back);
+        return g;
+      }
+
+      // Organic LatheGeometry Human Character Builder with Articulated Seated Rig & Dynamic Facial Expressions!
+      const torsoPoints = [
+        new THREE.Vector2(0.02, 0.0),
+        new THREE.Vector2(0.17, 0.04),
+        new THREE.Vector2(0.20, 0.20),
+        new THREE.Vector2(0.18, 0.38),
+        new THREE.Vector2(0.11, 0.45),
+        new THREE.Vector2(0.04, 0.48)
+      ];
+      const torsoGeo = new THREE.LatheGeometry(torsoPoints, 12);
+      const headGeo = new THREE.SphereGeometry(0.21, 18, 14);
+      const earGeo = new THREE.SphereGeometry(0.045, 8, 8);
+      const armGeo = new THREE.CylinderGeometry(0.048, 0.044, 0.32, 8);
+      const handGeo = new THREE.SphereGeometry(0.046, 8, 8);
+      const thighGeo = new THREE.CylinderGeometry(0.062, 0.056, 0.24, 8);
+      const shinGeo = new THREE.CylinderGeometry(0.052, 0.046, 0.24, 8);
+      const shoeGeo = new THREE.BoxGeometry(0.095, 0.06, 0.16);
+      const skinMat = new THREE.MeshLambertMaterial({ color: '#fed7aa' });
+      const shoeMat = new THREE.MeshLambertMaterial({ color: '#f8fafc' });
+      const teacherShoeMat = new THREE.MeshLambertMaterial({ color: '#1e293b' });
+
+      // Crisp 256x256 Procedural Facial Expression Textures (zero runtime allocation!)
+      function makeFaceMaterial(expr) {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const g = c.getContext('2d');
+        // Skin tone base
+        g.fillStyle = '#fed7aa';
+        g.fillRect(0, 0, 256, 256);
+
+        // Soft rosy cheeks
+        const cheekColor = (expr === 'cry' || expr === 'dizzy') ? 'rgba(244, 63, 94, 0.38)' : 'rgba(251, 113, 133, 0.30)';
+        g.fillStyle = cheekColor;
+        g.beginPath(); g.ellipse(66, 156, 22, 13, 0, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.ellipse(190, 156, 22, 13, 0, 0, Math.PI * 2); g.fill();
+
+        // Cute small nose
+        g.fillStyle = '#ea9f6b';
+        g.beginPath(); g.ellipse(128, 145, 6, 4, 0, 0, Math.PI * 2); g.fill();
+
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+
+        if (expr === 'study') {
+          // Bright eyes + highlights + gentle smile
+          [88, 168].forEach(ex => {
+            g.fillStyle = '#ffffff';
+            g.beginPath(); g.ellipse(ex, 122, 17, 19, 0, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#0f172a';
+            g.beginPath(); g.arc(ex, 124, 11, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#ffffff';
+            g.beginPath(); g.arc(ex - 4, 118, 4.2, 0, Math.PI * 2); g.fill();
+          });
+          // Soft eyebrows
+          g.strokeStyle = '#3f2e21'; g.lineWidth = 6;
+          g.beginPath(); g.moveTo(68, 94); g.quadraticCurveTo(88, 86, 108, 94); g.stroke();
+          g.beginPath(); g.moveTo(148, 94); g.quadraticCurveTo(168, 86, 188, 94); g.stroke();
+          // Happy smile
+          g.strokeStyle = '#9a3412'; g.lineWidth = 6;
+          g.beginPath(); g.arc(128, 166, 18, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+        } else if (expr === 'mischief') {
+          // Cheeky playful grin & angled brows when grabbing/throwing props!
+          [88, 168].forEach(ex => {
+            g.fillStyle = '#ffffff';
+            g.beginPath(); g.ellipse(ex, 122, 18, 18, 0, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#0f172a';
+            g.beginPath(); g.arc(ex + 3, 122, 11, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#ffffff';
+            g.beginPath(); g.arc(ex - 2, 116, 4.5, 0, Math.PI * 2); g.fill();
+          });
+          g.strokeStyle = '#1e293b'; g.lineWidth = 7;
+          g.beginPath(); g.moveTo(66, 90); g.lineTo(108, 102); g.stroke();
+          g.beginPath(); g.moveTo(190, 90); g.lineTo(148, 102); g.stroke();
+          // Big cheeky grin with white teeth
+          g.fillStyle = '#ffffff';
+          g.strokeStyle = '#9a3412'; g.lineWidth = 5;
+          g.beginPath(); g.arc(128, 162, 24, 0.08 * Math.PI, 0.92 * Math.PI); g.closePath(); g.fill(); g.stroke();
+        } else if (expr === 'panic') {
+          // Wide panicked O-eyes + sweat drop + shouting O mouth!
+          [88, 168].forEach(ex => {
+            g.fillStyle = '#ffffff';
+            g.strokeStyle = '#0f172a'; g.lineWidth = 4;
+            g.beginPath(); g.arc(ex, 122, 20, 0, Math.PI * 2); g.fill(); g.stroke();
+            g.fillStyle = '#0f172a';
+            g.beginPath(); g.arc(ex, 122, 6, 0, Math.PI * 2); g.fill();
+          });
+          // High panicked brows
+          g.strokeStyle = '#1e293b'; g.lineWidth = 6;
+          g.beginPath(); g.moveTo(68, 92); g.lineTo(104, 80); g.stroke();
+          g.beginPath(); g.moveTo(188, 92); g.lineTo(152, 80); g.stroke();
+          // Sweat drop
+          g.fillStyle = '#38bdf8';
+          g.beginPath(); g.moveTo(212, 88); g.quadraticCurveTo(226, 112, 212, 120); g.quadraticCurveTo(198, 112, 212, 88); g.fill();
+          // Open O mouth
+          g.fillStyle = '#be123c';
+          g.strokeStyle = '#881337'; g.lineWidth = 5;
+          g.beginPath(); g.ellipse(128, 178, 16, 20, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        } else if (expr === 'dizzy') {
+          // Comic >< knocked-out eyes & wavy mouth when hit!
+          g.strokeStyle = '#0f172a'; g.lineWidth = 8;
+          g.beginPath(); g.moveTo(72, 108); g.lineTo(102, 124); g.lineTo(72, 140); g.stroke();
+          g.beginPath(); g.moveTo(184, 108); g.lineTo(154, 124); g.lineTo(184, 140); g.stroke();
+          // Wavy dizzy mouth
+          g.strokeStyle = '#9a3412'; g.lineWidth = 6;
+          g.beginPath(); g.moveTo(104, 176); g.quadraticCurveTo(116, 166, 128, 176); g.quadraticCurveTo(140, 186, 152, 176); g.stroke();
+        } else if (expr === 'cry') {
+          // Sad teary eyes & trembling frown when caught standing in punishment!
+          [88, 168].forEach(ex => {
+            g.fillStyle = '#ffffff';
+            g.beginPath(); g.ellipse(ex, 126, 17, 15, 0, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#0f172a';
+            g.beginPath(); g.arc(ex, 128, 9, 0, Math.PI * 2); g.fill();
+            // Shimmering tears
+            g.fillStyle = '#38bdf8';
+            g.beginPath(); g.ellipse(ex, 144, 9, 6, 0, 0, Math.PI * 2); g.fill();
+            g.fillRect(ex - 4, 144, 8, 22);
+          });
+          g.strokeStyle = '#1e293b'; g.lineWidth = 6;
+          g.beginPath(); g.moveTo(68, 102); g.lineTo(108, 90); g.stroke();
+          g.beginPath(); g.moveTo(188, 102); g.lineTo(148, 90); g.stroke();
+          g.strokeStyle = '#9a3412'; g.lineWidth = 6;
+          g.beginPath(); g.arc(128, 192, 18, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke();
+        } else if (expr === 'teacher_angry') {
+          // Stern glaring teacher eyes + V-brows + scolding mouth
+          [88, 168].forEach(ex => {
+            g.fillStyle = '#ffffff';
+            g.beginPath(); g.ellipse(ex, 124, 16, 14, 0, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#dc2626';
+            g.beginPath(); g.arc(ex, 124, 8, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#0f172a';
+            g.beginPath(); g.arc(ex, 124, 4, 0, Math.PI * 2); g.fill();
+          });
+          g.strokeStyle = '#0f172a'; g.lineWidth = 9;
+          g.beginPath(); g.moveTo(64, 96); g.lineTo(112, 112); g.stroke();
+          g.beginPath(); g.moveTo(192, 96); g.lineTo(144, 112); g.stroke();
+          // Open scolding mouth
+          g.fillStyle = '#7f1d1d';
+          g.strokeStyle = '#450a0a'; g.lineWidth = 5;
+          g.beginPath(); g.ellipse(128, 178, 22, 16, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        return new THREE.MeshLambertMaterial({ map: tex });
+      }
+
+      const FACE_MATS = {
+        study: makeFaceMaterial('study'),
+        mischief: makeFaceMaterial('mischief'),
+        panic: makeFaceMaterial('panic'),
+        dizzy: makeFaceMaterial('dizzy'),
+        cry: makeFaceMaterial('cry'),
+        teacher_angry: makeFaceMaterial('teacher_angry')
+      };
+
+      const SHIRT_COLORS = [
+        '#0ea5e9', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6',
+        '#ec4899', '#14b8a6', '#3b82f6', '#ef4444', '#84cc16'
+      ];
+      const HAIR_COLORS = ['#1e293b', '#3f2e21', '#451a03', '#292524'];
+      const facePlateGeo = new THREE.SphereGeometry(0.214, 16, 12, -Math.PI * 0.36, Math.PI * 0.72, Math.PI * 0.24, Math.PI * 0.56);
+
+      function createCharacterMesh(isTeacher, colorIdx, isPlayer) {
+        const root = new THREE.Group();
+        const scale = isTeacher ? 1.32 : 0.96;
+
+        const bodyGroup = new THREE.Group();
+        bodyGroup.scale.setScalar(scale);
+        root.add(bodyGroup);
+
+        const shirtMat = new THREE.MeshLambertMaterial({
+          color: isTeacher ? '#334155' : (isPlayer ? '#0284c7' : SHIRT_COLORS[colorIdx % SHIRT_COLORS.length])
+        });
+        const pantsMat = new THREE.MeshLambertMaterial({ color: isTeacher ? '#0f172a' : '#334155' });
+        const hairMat = new THREE.MeshLambertMaterial({ color: HAIR_COLORS[colorIdx % HAIR_COLORS.length] });
+
+        // Hip root (at y = 0.46 standing -> sits right on chair y = 0.44 when seated!)
+        const hipGroup = new THREE.Group();
+        hipGroup.position.y = 0.46;
+        bodyGroup.add(hipGroup);
+
+        // Articulated Left & Right Legs (Hip Pivot -> Thigh -> Knee Pivot -> Shin + Shoe)
+        function makeLeg(sideX) {
+          const hipPivot = new THREE.Group();
+          hipPivot.position.set(sideX, 0, 0);
+          const thigh = new THREE.Mesh(thighGeo, pantsMat);
+          thigh.position.y = -0.11;
+          thigh.castShadow = true;
+          hipPivot.add(thigh);
+
+          const kneePivot = new THREE.Group();
+          kneePivot.position.set(0, -0.22, 0);
+          hipPivot.add(kneePivot);
+
+          const shin = new THREE.Mesh(shinGeo, pantsMat);
+          shin.position.y = -0.11;
+          shin.castShadow = true;
+          kneePivot.add(shin);
+
+          const shoe = new THREE.Mesh(shoeGeo, isTeacher ? teacherShoeMat : shoeMat);
+          shoe.position.set(0, -0.22, 0.035);
+          kneePivot.add(shoe);
+
+          hipGroup.add(hipPivot);
+          return { hipPivot, kneePivot };
+        }
+        const legL = makeLeg(-0.085);
+        const legR = makeLeg(0.085);
+
+        // Upper Body (Torso + Arms + Expressive Head)
+        const upperBody = new THREE.Group();
+        hipGroup.add(upperBody);
+
+        const torso = new THREE.Mesh(torsoGeo, shirtMat);
+        torso.castShadow = true;
+        upperBody.add(torso);
+
+        // Articulated Shoulder Pivots
+        function makeArm(sideX) {
+          const pivot = new THREE.Group();
+          pivot.position.set(sideX, 0.40, 0);
+          const arm = new THREE.Mesh(armGeo, shirtMat);
+          arm.position.y = -0.14;
+          arm.castShadow = true;
+          const hand = new THREE.Mesh(handGeo, skinMat);
+          hand.position.y = -0.30;
+          pivot.add(arm, hand);
+          upperBody.add(pivot);
+          return pivot;
+        }
+        const armL = makeArm(-0.22);
+        const armR = makeArm(0.22);
+
+        // Sculpted Head + Ears + Dynamic Face Plate (+Z front!)
+        const headGroup = new THREE.Group();
+        headGroup.position.y = 0.67;
+        upperBody.add(headGroup);
+
+        const head = new THREE.Mesh(headGeo, skinMat);
+        head.castShadow = true;
+        headGroup.add(head);
+
+        const earL = new THREE.Mesh(earGeo, skinMat);
+        earL.position.set(-0.20, 0, 0);
+        const earR = new THREE.Mesh(earGeo, skinMat);
+        earR.position.set(0.20, 0, 0);
+        headGroup.add(earL, earR);
+
+        // Face plate rotated so center faces +Z
+        const facePlate = new THREE.Mesh(facePlateGeo, FACE_MATS.study);
+        facePlate.rotation.y = Math.PI / 2;
+        headGroup.add(facePlate);
+
+        // Natural Layered Hairstyles (5 cute varieties)
+        const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.222, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+        hairCap.position.y = 0.02;
+        headGroup.add(hairCap);
+
+        // Front bangs
+        const bangs = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.06, 0.10), hairMat);
+        bangs.position.set(0, 0.14, 0.14);
+        headGroup.add(bangs);
+
+        if (!isTeacher) {
+          const style = colorIdx % 4;
+          if (style === 1) {
+            // Ponytail
+            const pony = new THREE.Mesh(new THREE.SphereGeometry(0.10, 10, 8), hairMat);
+            pony.position.set(0, 0.02, -0.23);
+            headGroup.add(pony);
+          } else if (style === 2) {
+            // Twin buns
+            const bunL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), hairMat);
+            bunL.position.set(-0.18, 0.16, -0.06);
+            const bunR = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), hairMat);
+            bunR.position.set(0.18, 0.16, -0.06);
+            headGroup.add(bunL, bunR);
+          } else if (style === 3) {
+            // Spiky top tufts
+            const spike = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.14, 5), hairMat);
+            spike.position.set(0, 0.24, 0.04);
+            headGroup.add(spike);
+          }
+        } else {
+          // Teacher 3D glasses frame!
+          const gMat = new THREE.MeshBasicMaterial({ color: '#0f172a' });
+          const ringL = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 6, 12), gMat);
+          ringL.position.set(-0.072, 0.015, 0.215);
+          const ringR = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 6, 12), gMat);
+          ringR.position.set(0.072, 0.015, 0.215);
+          const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.01, 0.01), gMat);
+          bridge.position.set(0, 0.02, 0.215);
+          headGroup.add(ringL, ringR, bridge);
+        }
+
+        // Player golden overhead marker
+        if (isPlayer) {
+          const arrow = new THREE.Mesh(
+            new THREE.ConeGeometry(0.11, 0.22, 6),
+            new THREE.MeshBasicMaterial({ color: '#fde047' })
+          );
+          arrow.rotation.x = Math.PI;
+          arrow.position.y = 1.66;
+          root.add(arrow);
+        }
+
+        // Teacher warning exclamation mark
+        let warnSign = null;
+        if (isTeacher) {
+          warnSign = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.18, 0),
+            new THREE.MeshBasicMaterial({ color: '#facc15' })
+          );
+          warnSign.position.y = 2.08;
+          warnSign.visible = false;
+          root.add(warnSign);
+        }
+
+        const shadowDisc = new THREE.Mesh(
+          new THREE.CircleGeometry(0.32 * scale, 12),
+          new THREE.MeshBasicMaterial({ color: '#0f172a', transparent: true, opacity: 0.22, depthWrite: false })
+        );
+        shadowDisc.rotation.x = -Math.PI / 2;
+        shadowDisc.position.y = 0.015;
+        root.add(shadowDisc);
+        root.userData = { bodyGroup, hipGroup, upperBody, headGroup, facePlate, armL, armR, legL, legR, torso, warnSign, currentFace: 'study' };
+        return root;
+      }
+
+      // 8 Distinct Physical 3D Prop Meshes
+      function createPropMesh(type) {
+        const g = new THREE.Group();
+        if (type === 'textbook') {
+          const cover = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.42), new THREE.MeshLambertMaterial({ color: '#2563eb' }));
+          const pages = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.045, 0.39), new THREE.MeshLambertMaterial({ color: '#f8fafc' }));
+          pages.position.x = 0.015;
+          g.add(cover, pages);
+        } else if (type === 'pencilcase') {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.08, 0.12), new THREE.MeshLambertMaterial({ color: '#ec4899' }));
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.02, 0.125), new THREE.MeshLambertMaterial({ color: '#fde047' }));
+          g.add(box, stripe);
+        } else if (type === 'bottle') {
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.30, 10), new THREE.MeshLambertMaterial({ color: '#06b6d4' }));
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.07, 10), new THREE.MeshLambertMaterial({ color: '#0f172a' }));
+          cap.position.y = 0.18;
+          g.add(body, cap);
+        } else if (type === 'soccer') {
+          const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.20, 1), new THREE.MeshLambertMaterial({ color: '#ffffff' }));
+          const band = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 6, 12), new THREE.MeshLambertMaterial({ color: '#1e293b' }));
+          g.add(ball, band);
+        } else if (type === 'baseball') {
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), new THREE.MeshLambertMaterial({ color: '#f8fafc' }));
+          const seam = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.014, 6, 12), new THREE.MeshLambertMaterial({ color: '#dc2626' }));
+          g.add(ball, seam);
+        } else if (type === 'chair') {
+          const ch = createChairMesh();
+          ch.scale.setScalar(0.85);
+          ch.position.y = -0.30;
+          g.add(ch);
+        } else if (type === 'desk') {
+          const dk = createDeskMesh();
+          dk.scale.setScalar(0.75);
+          dk.position.y = -0.35;
+          g.add(dk);
+        } else if (type === 'tissue') {
+          // 🧻 Toilet paper / tissue roll
+          const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 12), new THREE.MeshLambertMaterial({ color: '#ffffff' }));
+          const core = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.185, 8), new THREE.MeshLambertMaterial({ color: '#a16207' }));
+          const flap = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.17, 0.012), new THREE.MeshLambertMaterial({ color: '#f8fafc' }));
+          flap.position.set(0.11, 0, 0.05);
+          g.add(roll, core, flap);
+        }
+        g.traverse(obj => { if (obj.isMesh) obj.castShadow = true; });
+        return g;
+      }
+
+      // Dynamic Scene Containers
+      const sim = new ClassroomEngine.Simulation({ stage: 1 });
+      const audio = new ClassroomAudio();
+      let appMode = 'HOME'; // HOME | PLAYING | MODAL
+
+      // Build 20 fixed desks & chairs + player seat glow ring
+      const seatRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.72, 24),
+        new THREE.MeshBasicMaterial({ color: '#38bdf8', side: THREE.DoubleSide })
+      );
+      seatRing.rotation.x = -Math.PI / 2;
+      seatRing.position.set(sim.seats[0].seatX, 0.02, sim.seats[0].seatZ);
+      scene.add(seatRing);
+
+      const aimMarker = new THREE.Mesh(
+        new THREE.ConeGeometry(0.18, 0.45, 4),
+        new THREE.MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.85 })
+      );
+      aimMarker.rotation.x = Math.PI / 2;
+      aimMarker.visible = false;
+      scene.add(aimMarker);
+
+      sim.seats.forEach(seat => {
+        const dMesh = createDeskMesh();
+        dMesh.position.set(seat.deskX, 0, seat.deskZ);
+        scene.add(dMesh);
+        const cMesh = createChairMesh();
+        cMesh.position.set(seat.seatX, 0, seat.seatZ);
+        scene.add(cMesh);
+      });
+
+      // Build 20 kid meshes + teacher mesh
+      const studentMeshes = sim.students.map((st, idx) => {
+        const m = createCharacterMesh(false, idx, st.isPlayer);
+        scene.add(m);
+        return m;
+      });
+      const teacherMesh = createCharacterMesh(true, 0, false);
+      scene.add(teacherMesh);
+      teacherMesh.position.set(sim.teacher.x, 0, sim.teacher.z);
+      teacherMesh.rotation.y = sim.teacher.rotY;
+
+      // Prop mesh pool
+      let propMeshes = [];
+      function syncInitialStudentMeshes() {
+        sim.students.forEach((st, idx) => {
+          if (studentMeshes[idx]) {
+            studentMeshes[idx].position.set(st.seat.seatX, 0.0, st.seat.seatZ - 0.03);
+            studentMeshes[idx].rotation.y = st.rotY;
+          }
+        });
+      }
+      function rebuildPropMeshes() {
+        propMeshes.forEach(m => scene.remove(m));
+        propMeshes = sim.props.map(p => {
+          const m = createPropMesh(p.type);
+          m.position.set(p.x, p.y, p.z);
+          scene.add(m);
+          return m;
+        });
+      }
+      rebuildPropMeshes();
+      syncInitialStudentMeshes();
+
+      // Pre-allocated zero-GC particle burst pool for locked 60fps on iPhone
+      const burstGeo = new THREE.SphereGeometry(0.08, 6, 6);
+      const burstMats = {
+        '#ffffff': new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+        '#fde047': new THREE.MeshBasicMaterial({ color: '#fde047' }),
+        '#f472b6': new THREE.MeshBasicMaterial({ color: '#f472b6' })
+      };
+      const burstPool = [];
+      for (let i = 0; i < 48; i++) {
+        const m = new THREE.Mesh(burstGeo, burstMats['#fde047']);
+        m.visible = false;
+        scene.add(m);
+        burstPool.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0 });
+      }
+      let burstCursor = 0;
+      function spawnHitBurst(x, z, colorHex) {
+        const mat = burstMats[colorHex] || burstMats['#fde047'];
+        for (let i = 0; i < 6; i++) {
+          const b = burstPool[burstCursor];
+          burstCursor = (burstCursor + 1) % burstPool.length;
+          b.mesh.material = mat;
+          b.mesh.position.set(x, 1.0, z);
+          b.mesh.scale.setScalar(1);
+          b.mesh.visible = true;
+          const ang = (i / 6) * Math.PI * 2;
+          b.vx = Math.cos(ang) * 3.0;
+          b.vy = 2.4 + (i % 3) * 0.6;
+          b.vz = Math.sin(ang) * 3.0;
+          b.life = 0.40;
+        }
+      }
+
+      // =====================================================================
+      // 4. DOM & CONTROLS WIRING (Touch Joystick + Buttons + Keyboard)
+      // =====================================================================
+      const homeScreen = document.getElementById('home-screen');
+      const hudEl = document.getElementById('hud');
+      const controlsEl = document.getElementById('controls');
+      const rulesModal = document.getElementById('rules-modal');
+      const resultModal = document.getElementById('result-modal');
+
+      const hudStage = document.getElementById('hud-stage');
+      const hudHits = document.getElementById('hud-hits');
+      const hudTimer = document.getElementById('hud-timer');
+      const statusBanner = document.getElementById('status-banner');
+      const toastFeed = document.getElementById('toast-feed');
+      const btnAction = document.getElementById('btn-action');
+      const actEmoji = document.getElementById('act-emoji');
+      const actLabel = document.getElementById('act-label');
+      const btnSeat = document.getElementById('btn-seat');
+      const homeMuteBtn = document.getElementById('home-mute-btn');
+      const hudMuteBtn = document.getElementById('hud-mute-btn');
+
+      function showToast(text) {
+        const div = document.createElement('div');
+        div.className = 'toast-msg';
+        div.textContent = text;
+        toastFeed.appendChild(div);
+        while (toastFeed.children.length > 2) toastFeed.removeChild(toastFeed.firstChild);
+        setTimeout(() => { if (div.parentNode) div.parentNode.removeChild(div); }, 1800);
+      }
+
+      function syncMuteIcons() {
+        const icon = audio.muted ? '🔇' : '🔊';
+        homeMuteBtn.textContent = icon;
+        hudMuteBtn.textContent = icon;
+      }
+      homeMuteBtn.addEventListener('click', () => { audio.init(); audio.toggleMute(); syncMuteIcons(); });
+      hudMuteBtn.addEventListener('click', () => { audio.init(); audio.toggleMute(); syncMuteIcons(); });
+
+      function startStage(stageNum) {
+        audio.init();
+        sim.resetStage(stageNum);
+        rebuildPropMeshes();
+        syncInitialStudentMeshes();
+        appMode = 'PLAYING';
+        homeScreen.classList.add('hidden');
+        rulesModal.classList.add('hidden');
+        resultModal.classList.add('hidden');
+        hudEl.classList.remove('hidden');
+        controlsEl.classList.remove('hidden');
+        homeMuteBtn.style.display = 'none';
+        resetJoystick();
+        showToast(`第 ${stageNum} 關開始！目標丟中 ${sim.config.targetHits} 位同學`);
+      }
+
+      document.getElementById('btn-start').addEventListener('click', () => startStage(1));
+      document.getElementById('btn-rules').addEventListener('click', () => rulesModal.classList.remove('hidden'));
+      document.getElementById('btn-close-rules').addEventListener('click', () => rulesModal.classList.add('hidden'));
+
+      document.getElementById('btn-result-home').addEventListener('click', () => {
+        appMode = 'HOME';
+        resultModal.classList.add('hidden');
+        hudEl.classList.add('hidden');
+        controlsEl.classList.add('hidden');
+        homeScreen.classList.remove('hidden');
+        homeMuteBtn.style.display = 'flex';
+        audio.setMode('calm');
+      });
+
+      const btnResultPrimary = document.getElementById('btn-result-primary');
+      let resultNextAction = () => startStage(1);
+      btnResultPrimary.addEventListener('click', () => resultNextAction());
+
+      // Virtual Joystick with strict zero-finger reset
+      const joyZone = document.getElementById('joystick-zone');
+      const joyKnob = document.getElementById('joystick-knob');
+      const inputState = { moveX: 0, moveZ: 0 };
+      let joyTouchId = null;
+
+      function resetJoystick() {
+        joyTouchId = null;
+        inputState.moveX = 0;
+        inputState.moveZ = 0;
+        joyKnob.style.transform = 'translate(-50%, -50%)';
+      }
+
+      function updateJoystick(clientX, clientY) {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.36;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        inputState.moveX = dx / maxR;
+        inputState.moveZ = dy / maxR;
+      }
+
+      joyZone.addEventListener('pointerdown', (e) => {
+        if (appMode !== 'PLAYING') return;
+        audio.init();
+        joyTouchId = e.pointerId;
+        joyZone.setPointerCapture(e.pointerId);
+        updateJoystick(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== joyTouchId) return;
+        updateJoystick(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener('pointerup', (e) => {
+        if (e.pointerId === joyTouchId) resetJoystick();
+      });
+      joyZone.addEventListener('pointercancel', resetJoystick);
+      window.addEventListener('blur', resetJoystick);
+
+      // Action buttons
+      btnAction.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (appMode !== 'PLAYING') return;
+        audio.init();
+        if (!sim.triggerPrimaryAction(0)) {
+          const p = sim.getPlayer();
+          if (p.penaltyState === 'NONE' && p.heldPropId === null) {
+            if (p.seated) {
+              showToast('先滑動搖桿離開座位，才能去拿道具丟同學！');
+            } else {
+              showToast('附近沒有道具，靠近桌子或地板道具再撿！');
+            }
+          }
+        }
+      });
+
+      btnSeat.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (appMode !== 'PLAYING') return;
+        audio.init();
+        sim.triggerReturnToSeat(0);
+      });
+
+      // Keyboard fallback for desktop testing
+      const keys = {};
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (appMode !== 'PLAYING') return;
+        if (e.code === 'Space' || e.code === 'KeyJ') {
+          e.preventDefault();
+          audio.init();
+          sim.triggerPrimaryAction(0);
+        } else if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          audio.init();
+          sim.triggerReturnToSeat(0);
+        } else if (e.code === 'KeyM') {
+          audio.init();
+          audio.toggleMute();
+          syncMuteIcons();
+        }
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      function getCombinedInput() {
+        let mx = inputState.moveX;
+        let mz = inputState.moveZ;
+        if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+        if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
+        const mag = Math.hypot(mx, mz);
+        if (mag > 1) { mx /= mag; mz /= mag; }
+        return { moveX: mx, moveZ: mz };
+      }
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.ceil(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+
+      function openResultModal(isClear) {
+        appMode = 'MODAL';
+        resetJoystick();
+        controlsEl.classList.add('hidden');
+        resultModal.classList.remove('hidden');
+
+        const isFinalWin = isClear && sim.stage >= ClassroomEngine.TOTAL_STAGES;
+        document.getElementById('res-hits').textContent = `${sim.hits} / ${sim.config.targetHits}`;
+        document.getElementById('res-time').textContent = formatTime(sim.timeLeft);
+        document.getElementById('res-caught').textContent = `${sim.caughtCount} 次`;
+
+        if (isFinalWin) {
+          document.getElementById('result-title').textContent = '🎉 恭喜破關！全班亂鬥王！';
+          document.getElementById('result-desc').textContent = '你成功撐過 12 堂課與 50 秒大暴走自習時間，成為全班最強教室亂鬥傳奇！';
+          document.getElementById('res-next-pen').textContent = '全破！';
+          btnResultPrimary.textContent = '再玩一次（第 1 關）';
+          resultNextAction = () => startStage(1);
+        } else if (isClear) {
+          const nextCfg = ClassroomEngine.getStageConfig(sim.stage + 1);
+          document.getElementById('result-title').textContent = `🏆 第 ${sim.stage} 關過關！`;
+          document.getElementById('result-desc').textContent = `下一關（第 ${nextCfg.stage} 關）目標 ${nextCfg.targetHits} 人、課堂 ${nextCfg.classTime} 秒，老師回頭更頻繁！`;
+          document.getElementById('res-next-pen').textContent = `${nextCfg.penaltyStandSec}秒+${nextCfg.penaltyHomeworkSec}秒`;
+          btnResultPrimary.textContent = '進入下一關';
+          resultNextAction = () => startStage(sim.stage + 1);
+        } else {
+          document.getElementById('result-title').textContent = '⏰ 下課鐘響！挑戰失敗';
+          document.getElementById('result-desc').textContent = `本關還差 ${sim.config.targetHits - sim.hits} 位同學，趁老師寫白板時抓緊節奏再試一次！`;
+          document.getElementById('res-next-pen').textContent = `${sim.config.penaltyStandSec}秒+${sim.config.penaltyHomeworkSec}秒`;
+          btnResultPrimary.textContent = '重新挑戰本關';
+          resultNextAction = () => startStage(sim.stage);
+        }
+      }
+
+      // =====================================================================
+      // 5. MAIN 60FPS ANIMATION LOOP & CAMERA
+      // =====================================================================
+      const camPos = new THREE.Vector3(-1.4, 7.2, 8.8);
+      const camLook = new THREE.Vector3(-1.4, 0.8, 1.5);
+      let lastTs = performance.now();
+
+      function syncHUD() {
+        const p = sim.getPlayer();
+        hudStage.textContent = `${sim.stage} / ${ClassroomEngine.TOTAL_STAGES}`;
+        hudHits.textContent = `${sim.hits} / ${sim.config.targetHits}`;
+        hudTimer.textContent = formatTime(sim.timeLeft);
+        hudTimer.classList.toggle('timer-low', sim.timeLeft <= 50);
+
+        // Status banner priority: Player Penalty > Teacher State
+        const edgeFlash = document.getElementById('edge-flash');
+        if (edgeFlash) {
+          if (p.penaltyState === 'STANDING') edgeFlash.className = 'danger';
+          else if (sim.teacher.state === 'WARNING' || sim.teacher.state === 'RETURNING') edgeFlash.className = 'warn';
+          else if (sim.teacher.state === 'WATCHING' && (!p.seated || p.heldPropId !== null)) edgeFlash.className = 'danger';
+          else edgeFlash.className = '';
+        }
+        const teacherLiveTag = sim.teacher.state === 'WATCHING'
+          ? '老師監視全班中'
+          : (sim.teacher.state === 'SELF_STUDY' ? '自習時間・同學亂丟中' : (sim.isSafeToThrow() ? '老師背對・同學自由活動中' : '老師快回頭了'));
+        if (p.penaltyState === 'STANDING') {
+          statusBanner.className = 'status-penalty';
+          statusBanner.textContent = `🧍 罰站中 ${p.penaltyTimer.toFixed(1)}s（再寫作業 ${p.penaltyHomeworkDur}s｜${teacherLiveTag}）`;
+        } else if (p.penaltyState === 'HOMEWORK') {
+          statusBanner.className = 'status-homework';
+          statusBanner.textContent = `📝 罰寫作業中 ${p.penaltyTimer.toFixed(1)}s（${teacherLiveTag}）`;
+        } else {
+          const ts = sim.teacher.state;
+          if (ts === 'SELF_STUDY') {
+            statusBanner.className = 'status-chaos';
+            statusBanner.textContent = '🎉 隨機自習時間！老師不在，全班瘋狂亂丟！';
+          } else if (ts === 'OUTSIDE' || ts === 'LEAVING') {
+            statusBanner.className = 'status-outside';
+            statusBanner.textContent = sim.chaosMode
+              ? '🚪 最後 50 秒大暴走！老師走出教室，全班狂丟！'
+              : '🚪 老師走出教室了！快拿任何東西丟同學！';
+          } else if (ts === 'RETURNING') {
+            statusBanner.className = 'status-warn';
+            statusBanner.textContent = '👣 老師走回教室了！準備回座寫作業！';
+          } else if (ts === 'WARNING') {
+            statusBanner.className = 'status-warn';
+            statusBanner.textContent = `⚠️ 老師要回頭了！（${Math.max(0, sim.teacher.timer).toFixed(1)}秒）快按「回座寫作業」！`;
+          } else if (ts === 'WATCHING') {
+            statusBanner.className = 'status-danger';
+            statusBanner.textContent = '👀 老師盯著全班！快坐好寫作業，別被抓！';
+          } else {
+            statusBanner.className = 'status-safe';
+            statusBanner.textContent = '✍️ 老師轉身寫白板中 — 快撿道具丟同學！';
+          }
+        }
+
+        // Action buttons state
+        const locked = p.penaltyState !== 'NONE';
+        btnAction.disabled = locked;
+        btnSeat.disabled = locked;
+        btnSeat.classList.toggle('seated', p.seated && p.penaltyState === 'NONE');
+        if (p.heldPropId !== null && sim.props[p.heldPropId]) {
+          const hp = sim.props[p.heldPropId];
+          btnAction.classList.add('holding');
+          actEmoji.textContent = hp.emoji;
+          actLabel.textContent = `丟${hp.name}`;
+        } else if (p.seated && !locked) {
+          btnAction.classList.remove('holding');
+          actEmoji.textContent = '🚶';
+          actLabel.textContent = '先離座';
+        } else {
+          btnAction.classList.remove('holding');
+          actEmoji.textContent = '✋';
+          actLabel.textContent = '撿道具';
+        }
+      }
+
+      function processEvents() {
+        const evs = sim.drainEvents();
+        for (const ev of evs) {
+          if (ev.type === 'pickup' && ev.studentId === 0) {
+            audio.sfxPickup();
+          } else if (ev.type === 'throw' && ev.studentId === 0) {
+            audio.sfxThrow(ev.propType);
+          } else if (ev.type === 'hit_classmate') {
+            audio.sfxHit(ev.propType);
+            spawnHitBurst(ev.x, ev.z, ev.propType === 'tissue' ? '#ffffff' : '#fde047');
+            const comboTag = ev.combo >= 2 ? ` 🔥${ev.combo}連擊` : '';
+            showToast(`${ev.propEmoji} 砸中 ${ev.targetName}！${comboTag}（${ev.hits}/${ev.target}）`);
+          } else if (ev.type === 'ai_caught') {
+            showToast(`😂 ${ev.name} 被抓去罰站 ${ev.standSec} 秒了！`);
+          } else if (ev.type === 'ai_hit') {
+            spawnHitBurst(ev.x, ev.z, '#f472b6');
+          } else if (ev.type === 'player_hit') {
+            audio.sfxHit('bottle');
+            showToast(`💫 被同學的${ev.propEmoji}${ev.propName}砸暈了一下！`);
+          } else if (ev.type === 'teacher_state') {
+            if (ev.state === 'WARNING' || ev.state === 'RETURNING') audio.sfxWarn();
+            if (ev.state === 'SELF_STUDY') showToast('🎉 自習時間！全班開始大亂鬥！');
+          } else if (ev.type === 'chaos_start') {
+            showToast('🔥 剩餘 50 秒！老師常不在教室，全班暴走！');
+          } else if (ev.type === 'player_caught') {
+            audio.sfxCaught();
+            showToast(`😱 被老師抓到了！罰站 ${ev.standSec} 秒 + 寫作業 ${ev.homeworkSec} 秒`);
+          } else if (ev.type === 'player_homework_phase') {
+            showToast(`📝 罰站結束！現在坐下寫作業 ${ev.homeworkSec} 秒`);
+          } else if (ev.type === 'player_penalty_done') {
+            showToast('✅ 懲罰結束！可以繼續行動！');
+          } else if (ev.type === 'stage_clear') {
+            audio.sfxClear();
+            openResultModal(true);
+          } else if (ev.type === 'stage_timeout') {
+            audio.sfxCaught();
+            openResultModal(false);
+          }
+        }
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+
+        if (appMode === 'PLAYING') {
+          sim.step(dt, getCombinedInput());
+          processEvents();
+          syncHUD();
+          audio.setMode(sim.isSafeToThrow() ? 'chaos' : 'calm');
+        }
+
+        // Dynamic lighting: bright classroom when watching, lively glow when safe/chaos
+        const wantChaosGlow = (appMode === 'PLAYING' && sim.isSafeToThrow()) ? (sim.teacher.state === 'SELF_STUDY' ? 1.15 : 0.45) : 0;
+        chaosLightA.intensity += (wantChaosGlow - chaosLightA.intensity) * Math.min(1, dt * 4);
+        chaosLightB.intensity += (wantChaosGlow - chaosLightB.intensity) * Math.min(1, dt * 4);
+        if (wantChaosGlow > 0.1) {
+          chaosLightA.position.x = Math.sin(now * 0.002) * 4.2;
+          chaosLightB.position.x = Math.cos(now * 0.002) * 4.2;
+        }
+
+        // Sync 20 Kids Meshes (True Seated-on-Chair Pose, Standing Only When Moving/Punished, Live Facial Expressions!)
+        const tStateNow = sim.teacher.state;
+        for (let i = 0; i < sim.students.length; i++) {
+          const st = sim.students[i];
+          const m = studentMeshes[i];
+          const ud = m.userData;
+
+          // Position: when seated -> sit squarely ON the chair cushion! When punished STANDING -> stand cleanly right beside chair (no clipping!)
+          if (st.seated) {
+            const sd = Math.min(1, dt * 16); m.position.x += (st.seat.seatX - m.position.x) * sd; m.position.z += ((st.seat.seatZ - 0.03) - m.position.z) * sd; m.position.y = 0.0;
+            ud.hipGroup.position.y = 0.46; // Hips rest right on chair cushion (y=0.45)!
+            ud.legL.hipPivot.rotation.x = -Math.PI * 0.48; // Thighs forward horizontally on seat
+            ud.legR.hipPivot.rotation.x = -Math.PI * 0.48;
+            ud.legL.kneePivot.rotation.x = Math.PI * 0.48; // Shins hang cleanly down to floor
+            ud.legR.kneePivot.rotation.x = Math.PI * 0.48;
+            ud.upperBody.rotation.x = 0.14; // Slight forward lean over desk notebook
+            // Writing homework arm animation
+            ud.armL.rotation.x = -0.85;
+            ud.armR.rotation.x = -0.90 + Math.sin(now * 0.018 + i) * 0.18;
+            ud.armL.rotation.z = 0;
+            ud.armR.rotation.z = 0;
+          } else if (st.penaltyState === 'STANDING') {
+            // ONLY standing at seat during punishment — step cleanly beside chair so legs never clip!
+            const sd = Math.min(1, dt * 16); m.position.x += ((st.seat.seatX + 0.46) - m.position.x) * sd; m.position.z += ((st.seat.seatZ + 0.08) - m.position.z) * sd; m.position.y = 0.0;
+            ud.hipGroup.position.y = 0.46;
+            ud.legL.hipPivot.rotation.x = 0;
+            ud.legR.hipPivot.rotation.x = 0;
+            ud.legL.kneePivot.rotation.x = 0;
+            ud.legR.kneePivot.rotation.x = 0;
+            ud.upperBody.rotation.x = 0;
+            // Raised hands in classic classroom punishment!
+            ud.armL.rotation.x = -Math.PI * 0.92;
+            ud.armR.rotation.x = -Math.PI * 0.92;
+            ud.armL.rotation.z = 0.15;
+            ud.armR.rotation.z = -0.15;
+          } else {
+            // Actively walking / running / throwing around the classroom
+            const sd = Math.min(1, dt * 18); m.position.x += (st.x - m.position.x) * sd; m.position.z += (st.z - m.position.z) * sd; m.position.y = 0.0;
+            ud.hipGroup.position.y = 0.46;
+            const moving = Math.hypot(st.vx, st.vz) > 0.2;
+            const swing = moving ? Math.sin(now * 0.016 + i) * 0.62 : 0;
+            ud.legL.hipPivot.rotation.x = swing;
+            ud.legR.hipPivot.rotation.x = -swing;
+            ud.legL.kneePivot.rotation.x = moving ? Math.max(0, -swing * 0.7) : 0;
+            ud.legR.kneePivot.rotation.x = moving ? Math.max(0, swing * 0.7) : 0;
+            ud.upperBody.rotation.x = moving ? 0.08 : 0;
+
+            if (st.heldPropId !== null) {
+              ud.armL.rotation.x = -1.35;
+              ud.armR.rotation.x = -1.35;
+              ud.armL.rotation.z = -0.18;
+              ud.armR.rotation.z = 0.18;
+            } else {
+              ud.armL.rotation.x = -swing * 0.85;
+              ud.armR.rotation.x = swing * 0.85;
+              ud.armL.rotation.z = 0;
+              ud.armR.rotation.z = 0;
+            }
+          }
+
+          // Smooth grounded rotation & subtle upper-body flinch on hit (ZERO vertical jumping!)
+          const angleDiff = Math.atan2(Math.sin(st.rotY - m.rotation.y), Math.cos(st.rotY - m.rotation.y));
+          m.rotation.y += angleDiff * Math.min(1, dt * 14);
+          m.position.y = 0.0;
+          ud.upperBody.rotation.z = st.hitFlash > 0 ? Math.sin(st.hitFlash * 24) * 0.16 : 0;
+
+          // Live Dynamic Facial Expression Selection!
+          let wantFace = 'study';
+          if (st.hitFlash > 0 || st.stunTimer > 0) {
+            wantFace = 'dizzy';
+          } else if (st.penaltyState === 'STANDING' || st.penaltyState === 'HOMEWORK') {
+            wantFace = 'cry';
+          } else if (!st.seated && (tStateNow === 'WARNING' || tStateNow === 'WATCHING' || tStateNow === 'RETURNING' || st.rushingToSeat)) {
+            wantFace = 'panic';
+          } else if (st.heldPropId !== null || (!st.seated && sim.isSafeToThrow())) {
+            wantFace = 'mischief';
+          }
+          if (ud.currentFace !== wantFace) {
+            ud.facePlate.material = FACE_MATS[wantFace];
+            ud.currentFace = wantFace;
+          }
+        }
+
+        // Sync Player Forward Aim Indicator when holding a prop
+        const pl = sim.getPlayer();
+        if (appMode === 'PLAYING' && pl.heldPropId !== null && pl.penaltyState === 'NONE') {
+          aimMarker.visible = true;
+          aimMarker.position.set(pl.x + Math.sin(pl.rotY) * 1.45, 0.14, pl.z + Math.cos(pl.rotY) * 1.45);
+          aimMarker.rotation.set(Math.PI / 2, 0, -pl.rotY);
+        } else {
+          aimMarker.visible = false;
+        }
+
+        // Sync Teacher Mesh & Live Strict/Angry Expression
+        const t = sim.teacher;
+        teacherMesh.position.x += (t.x - teacherMesh.position.x) * Math.min(1, dt * 14);
+        teacherMesh.position.z += (t.z - teacherMesh.position.z) * Math.min(1, dt * 14);
+        teacherMesh.position.y = 0;
+        const tDiff = Math.atan2(Math.sin(t.rotY - teacherMesh.rotation.y), Math.cos(t.rotY - teacherMesh.rotation.y));
+        teacherMesh.rotation.y += tDiff * Math.min(1, dt * 12);
+        const tud = teacherMesh.userData;
+        tud.hipGroup.position.y = 0.46;
+        tud.legL.kneePivot.rotation.x = 0;
+        tud.legR.kneePivot.rotation.x = 0;
+        if (t.state === 'WRITING') {
+          tud.armR.rotation.x = -1.85 + Math.sin(now * 0.013) * 0.28;
+          tud.armL.rotation.x = -0.2;
+          tud.legL.hipPivot.rotation.x = 0;
+          tud.legR.hipPivot.rotation.x = 0;
+        } else if (t.state === 'WATCHING') {
+          tud.armL.rotation.x = -0.5;
+          tud.armR.rotation.x = -0.5;
+          tud.legL.hipPivot.rotation.x = 0;
+          tud.legR.hipPivot.rotation.x = 0;
+        } else {
+          const wSwing = Math.sin(now * 0.014) * 0.5;
+          tud.armL.rotation.x = wSwing;
+          tud.armR.rotation.x = -wSwing;
+          tud.legL.hipPivot.rotation.x = -wSwing;
+          tud.legR.hipPivot.rotation.x = wSwing;
+        }
+        const wantTeacherFace = (t.state === 'WATCHING' || t.state === 'WARNING') ? 'teacher_angry' : 'study';
+        if (tud.currentFace !== wantTeacherFace) {
+          tud.facePlate.material = FACE_MATS[wantTeacherFace];
+          tud.currentFace = wantTeacherFace;
+        }
+        if (tud.warnSign) {
+          tud.warnSign.visible = (t.state === 'WARNING' || t.state === 'WATCHING');
+          tud.warnSign.material.color.set(t.state === 'WATCHING' ? '#ef4444' : '#facc15');
+          tud.warnSign.rotation.y = now * 0.005;
+        }
+
+        // Sync Props
+        for (let i = 0; i < sim.props.length; i++) {
+          const pr = sim.props[i];
+          const pm = propMeshes[i];
+          if (!pm) continue;
+          pm.position.set(pr.x, pr.y, pr.z);
+          pm.rotation.set(pr.rotX, pr.rotY, pr.rotZ);
+        }
+
+        // Sync Pooled Bursts (zero allocation)
+        for (let i = 0; i < burstPool.length; i++) {
+          const b = burstPool[i];
+          if (b.life <= 0) continue;
+          b.life -= dt;
+          if (b.life <= 0) {
+            b.mesh.visible = false;
+            continue;
+          }
+          b.vy -= 9.8 * dt;
+          b.mesh.position.x += b.vx * dt;
+          b.mesh.position.y += b.vy * dt;
+          b.mesh.position.z += b.vz * dt;
+          b.mesh.scale.setScalar(Math.max(0.01, b.life / 0.40));
+        }
+
+        // Smooth 1:1 Follow Camera with Directional Look-Ahead
+        if (appMode === 'HOME') {
+          const ang = now * 0.00025;
+          camera.position.set(Math.sin(ang) * 9.5, 6.8, Math.cos(ang) * 9.5 + 1.0);
+          camera.lookAt(0, 1.0, -1.2);
+        } else {
+          const p = sim.getPlayer();
+          const lookAheadX = Math.sin(p.rotY) * 1.1;
+          const lookAheadZ = Math.cos(p.rotY) * 0.8;
+          const inPenalty = p.penaltyState !== 'NONE';
+          const targetCamX = Math.max(-5.8, Math.min(5.8, p.x * (inPenalty ? 0.45 : 0.72)));
+          const targetCamZ = Math.min(11.8, p.z + (inPenalty ? 7.2 : 5.8));
+          const targetCamY = inPenalty ? 7.8 : 6.6;
+          const damp = 1 - Math.exp(-7.5 * dt);
+          camPos.x += (targetCamX - camPos.x) * damp;
+          camPos.y += (targetCamY - camPos.y) * damp;
+          camPos.z += (targetCamZ - camPos.z) * damp;
+          camLook.x += (p.x + lookAheadX - camLook.x) * damp;
+          camLook.y += (1.1 - camLook.y) * damp;
+          camLook.z += (p.z - 2.2 + lookAheadZ * 0.4 - camLook.z) * damp;
+          camera.position.copy(camPos);
+          camera.lookAt(camLook);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        handleResize();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
